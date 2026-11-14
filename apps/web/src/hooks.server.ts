@@ -184,6 +184,10 @@ export const handleSession: Handle = async ({ event, resolve }) => {
 				// Redirect authenticated users away from /auth and /auth/login
 				const path = event.url.pathname.replace(/\/$/, '');
 				if (path === '/auth' || path === '/auth/login') {
+					const callbackURL = event.url.searchParams.get('callbackURL');
+					if (callbackURL && callbackURL.startsWith('/portal')) {
+						return redirect(302, callbackURL);
+					}
 					if (event.locals.user.role === 'admin') {
 						return redirect(302, '/portal/admin');
 					} else {
@@ -206,7 +210,8 @@ export const handleSession: Handle = async ({ event, resolve }) => {
 	// 🔐 Centralized Sub-tree Route & RBAC Guards
 	if (event.url.pathname.startsWith('/portal')) {
 		if (!event.locals.user) {
-			return redirect(302, '/auth');
+			const dest = `${event.url.pathname}${event.url.search}`;
+			return redirect(302, `/auth?callbackURL=${encodeURIComponent(dest)}`);
 		}
 
 		const userRole = event.locals.user.role;

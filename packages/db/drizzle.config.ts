@@ -3,11 +3,12 @@ import fs from 'fs';
 import path from 'path';
 
 function getLocalD1Path(): string | null {
-	// Look up local D1 path from apps/api or root .wrangler
+	// Look up local D1 path from apps/api or root .wrangler relative to package root
+	const baseDir = import.meta.dirname;
 	const potentialPaths = [
-		path.resolve('../../apps/api/.wrangler/state/v3/d1'),
-		path.resolve('.wrangler/state/v3/d1'),
-		path.resolve('../../.wrangler/state/v3/d1')
+		path.resolve(baseDir, '../../apps/api/.wrangler/state/v3/d1'),
+		path.resolve(baseDir, '.wrangler/state/v3/d1'),
+		path.resolve(baseDir, '../../.wrangler/state/v3/d1')
 	];
 
 	for (const d1Dir of potentialPaths) {

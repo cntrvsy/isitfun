@@ -1,6 +1,5 @@
 import { redirect, fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
-import { validateAccessKey } from '@isitfun/shared';
 
 export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 	const projectId = url.searchParams.get('projectId');
@@ -19,32 +18,20 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 	}
 
 	const project = await res.json();
-	const keyCookie = cookies.get(`play_key_${projectId}`);
 
-	if (project.keys && project.keys.length > 0) {
-		const matchingKey = project.keys.find(
-			(k: { code: string }) => k.code.toUpperCase() === (keyCookie || '').toUpperCase()
-		);
-		if (matchingKey) {
-			const validation = validateAccessKey({
-				isActive: matchingKey.isActive,
-				expiresAt: matchingKey.expiresAt ? new Date(matchingKey.expiresAt) : null,
-				maxUses: matchingKey.maxUses,
-				usedCount: matchingKey.usedCount
-			});
-			if (validation.valid) {
-				throw redirect(302, `/play/${projectId}`);
-			}
+	if (!project.hasActiveKeys) {
+		throw redirect(302, `/play/${projectId}`);
+	}
+
+	const keyCookie = cookies.get(`play_key_${projectId}`);
+	if (keyCookie && !urlError) {
+		const verifyRes = await locals.api.v1.projects[':id']['verify-key'].$post({
+			param: { id: projectId },
+			json: { password: keyCookie }
+		});
+		if (verifyRes.ok) {
+			throw redirect(302, `/play/${projectId}?key=${encodeURIComponent(keyCookie)}`);
 		}
-	} else {
-		// No active keys configured for this project
-		return {
-			unconfigured: true,
-			notFound: false,
-			projectId: project.id,
-			projectName: project.name,
-			urlError: 'Playtesting is currently closed. No active access keys have been issued.'
-		};
 	}
 
 	let errorMessage: string | null = null;

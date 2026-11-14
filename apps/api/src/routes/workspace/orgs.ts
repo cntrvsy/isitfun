@@ -5,6 +5,7 @@ import { createD1Client, schema } from '@isitfun/db';
 import { CreateOrgSchema, InviteMemberSchema } from '@isitfun/shared';
 import type { AppEnv } from '../../types';
 import { sessionMiddleware, requireAuth } from '../../middleware/auth';
+import { requireOrgAccess } from '../../lib/auth-guard';
 import { sendOrganizationInviteEmail } from '../../lib/email';
 import { syncCreemSubscriptionSeats } from '../billing/billing';
 
@@ -133,29 +134,7 @@ export const orgsRouter = new Hono<AppEnv>()
 		const orgId = c.req.param('id');
 		const db = createD1Client(c.env.DB);
 
-		// Check membership
-		const myMembership = await db
-			.select()
-			.from(schema.organizationMemberships)
-			.where(
-				and(
-					eq(schema.organizationMemberships.organizationId, orgId),
-					eq(schema.organizationMemberships.userId, user.id)
-				)
-			)
-			.get();
-
-		if (!myMembership && user.role !== 'admin') {
-			return c.json({ error: 'Forbidden' }, 403);
-		}
-
-		const org = await db
-			.select()
-			.from(schema.organizations)
-			.where(eq(schema.organizations.id, orgId))
-			.get();
-
-		if (!org) return c.json({ error: 'Organization not found' }, 404);
+		const { organization: org, membershipRole } = await requireOrgAccess(db, orgId, user, 'member');
 
 		const members = await db
 			.select({
@@ -178,7 +157,7 @@ export const orgsRouter = new Hono<AppEnv>()
 			.where(eq(schema.organizationInvites.organizationId, orgId))
 			.all();
 
-		return c.json({ organization: org, members, invites, myRole: myMembership?.role || 'member' });
+		return c.json({ organization: org, members, invites, myRole: membershipRole });
 	})
 	// POST /v1/orgs/:id/invites - Invite user by email to organization
 	.post('/:id/invites', vValidator('json', InviteMemberSchema), async (c) => {
@@ -187,31 +166,7 @@ export const orgsRouter = new Hono<AppEnv>()
 		const data = c.req.valid('json');
 		const db = createD1Client(c.env.DB);
 
-		// Check that requester is owner or admin
-		const myMembership = await db
-			.select()
-			.from(schema.organizationMemberships)
-			.where(
-				and(
-					eq(schema.organizationMemberships.organizationId, orgId),
-					eq(schema.organizationMemberships.userId, user.id)
-				)
-			)
-			.get();
-
-		if (!myMembership || (myMembership.role !== 'owner' && myMembership.role !== 'admin')) {
-			if (user.role !== 'admin') {
-				return c.json({ error: 'Forbidden: Admin or Owner role required' }, 403);
-			}
-		}
-
-		const org = await db
-			.select()
-			.from(schema.organizations)
-			.where(eq(schema.organizations.id, orgId))
-			.get();
-
-		if (!org) return c.json({ error: 'Organization not found' }, 404);
+		const { organization: org } = await requireOrgAccess(db, orgId, user, 'admin');
 
 		if (org.type === 'personal') {
 			return c.json(
@@ -261,22 +216,7 @@ export const orgsRouter = new Hono<AppEnv>()
 		const inviteId = c.req.param('inviteId');
 		const db = createD1Client(c.env.DB);
 
-		const myMembership = await db
-			.select()
-			.from(schema.organizationMemberships)
-			.where(
-				and(
-					eq(schema.organizationMemberships.organizationId, orgId),
-					eq(schema.organizationMemberships.userId, user.id)
-				)
-			)
-			.get();
-
-		if (!myMembership || (myMembership.role !== 'owner' && myMembership.role !== 'admin')) {
-			if (user.role !== 'admin') {
-				return c.json({ error: 'Forbidden' }, 403);
-			}
-		}
+		await requireOrgAccess(db, orgId, user, 'admin');
 
 		await db
 			.delete(schema.organizationInvites)
@@ -296,22 +236,7 @@ export const orgsRouter = new Hono<AppEnv>()
 		const memberId = c.req.param('memberId');
 		const db = createD1Client(c.env.DB);
 
-		const myMembership = await db
-			.select()
-			.from(schema.organizationMemberships)
-			.where(
-				and(
-					eq(schema.organizationMemberships.organizationId, orgId),
-					eq(schema.organizationMemberships.userId, user.id)
-				)
-			)
-			.get();
-
-		if (!myMembership || (myMembership.role !== 'owner' && myMembership.role !== 'admin')) {
-			if (user.role !== 'admin') {
-				return c.json({ error: 'Forbidden' }, 403);
-			}
-		}
+		const { membershipRole } = await requireOrgAccess(db, orgId, user, 'admin');
 
 		const targetMember = await db
 			.select()
@@ -336,8 +261,7 @@ export const orgsRouter = new Hono<AppEnv>()
 		}
 
 		if (
-			myMembership &&
-			myMembership.role === 'admin' &&
+			membershipRole === 'admin' &&
 			targetMember.role === 'admin' &&
 			targetMember.userId !== user.id
 		) {

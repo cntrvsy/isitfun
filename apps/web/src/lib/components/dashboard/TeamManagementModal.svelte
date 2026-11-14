@@ -34,6 +34,7 @@
 		name: string;
 		tier: string | null;
 		ownerId: string;
+		userRole?: string;
 		memberships: OrgMembership[];
 		invites: OrgInvite[];
 	}
@@ -46,6 +47,19 @@
 	}
 
 	let { activeOrg, userId, show, onClose }: Props = $props();
+
+	const canManageTeam = $derived(
+		activeOrg.userRole === 'owner' ||
+			activeOrg.userRole === 'admin' ||
+			activeOrg.ownerId === userId
+	);
+
+	function canRemoveMember(mem: OrgMembership): boolean {
+		if (mem.userId === userId || mem.userId === activeOrg.ownerId) return false;
+		if (activeOrg.ownerId === userId || activeOrg.userRole === 'owner') return true;
+		if (activeOrg.userRole === 'admin') return mem.role === 'member';
+		return false;
+	}
 
 	let inviteEmail = $state('');
 	let generatedInviteUrl = $state<string | null>(null);
@@ -158,10 +172,11 @@
 
 			<!-- Invites and Members -->
 			<div class="space-y-6">
-				<div class="rounded-xl border border-slate-100 bg-slate-50/70 p-6">
-					<h3 class="mb-3 text-xs font-semibold tracking-wider text-slate-500 uppercase">
-						Invite Teammate
-					</h3>
+				{#if canManageTeam}
+					<div class="rounded-xl border border-slate-100 bg-slate-50/70 p-6">
+						<h3 class="mb-3 text-xs font-semibold tracking-wider text-slate-500 uppercase">
+							Invite Teammate
+						</h3>
 					<form
 						{...inviteMember.enhance(async ({ submit }: any) => {
 							if (await submit()) {
@@ -216,7 +231,8 @@
 							</code>
 						</div>
 					{/if}
-				</div>
+					</div>
+				{/if}
 
 				<!-- Members List -->
 				<div class="rounded-xl border border-slate-100 bg-slate-50/70 p-6">
@@ -238,7 +254,7 @@
 									>
 										{mem.role}
 									</span>
-									{#if activeOrg.ownerId !== mem.userId && activeOrg.ownerId === userId}
+									{#if canRemoveMember(mem)}
 										<form
 											{...removeMember.enhance(async ({ submit }: any) => {
 												if (await submit()) {
@@ -281,23 +297,25 @@
 											Expires {new Date(inv.expiresAt).toLocaleDateString()}
 										</span>
 									</div>
-									<form
-										{...cancelInvite.enhance(async ({ submit }: any) => {
-											if (await submit()) {
-												showStatus('Invite revoked');
-												await refreshAll();
-											}
-										})}
-									>
-										<input {...cancelInvite.fields.id.as('hidden', inv.id)} />
-										<input {...cancelInvite.fields.organizationId.as('hidden', activeOrg.id)} />
-										<button
-											type="submit"
-											class="text-xs font-semibold text-slate-400 hover:text-rose-600"
+									{#if canManageTeam}
+										<form
+											{...cancelInvite.enhance(async ({ submit }: any) => {
+												if (await submit()) {
+													showStatus('Invite revoked');
+													await refreshAll();
+												}
+											})}
 										>
-											Revoke
-										</button>
-									</form>
+											<input {...cancelInvite.fields.id.as('hidden', inv.id)} />
+											<input {...cancelInvite.fields.organizationId.as('hidden', activeOrg.id)} />
+											<button
+												type="submit"
+												class="text-xs font-semibold text-slate-400 hover:text-rose-600"
+											>
+												Revoke
+											</button>
+										</form>
+									{/if}
 								</div>
 							{/each}
 						</div>

@@ -88,12 +88,7 @@ export const projectsRouter = new Hono<AppEnv>()
 
 		const activeKeys = await db
 			.select({
-				id: schema.projectAccessKeys.id,
-				code: schema.projectAccessKeys.code,
-				isActive: schema.projectAccessKeys.isActive,
-				expiresAt: schema.projectAccessKeys.expiresAt,
-				maxUses: schema.projectAccessKeys.maxUses,
-				usedCount: schema.projectAccessKeys.usedCount
+				id: schema.projectAccessKeys.id
 			})
 			.from(schema.projectAccessKeys)
 			.where(
@@ -108,8 +103,7 @@ export const projectsRouter = new Hono<AppEnv>()
 			id: project.id,
 			name: project.name,
 			tier: project.tier,
-			hasActiveKeys: activeKeys.length > 0,
-			keys: activeKeys
+			hasActiveKeys: activeKeys.length > 0
 		});
 	})
 	// Apply session extraction and require authentication for all project management routes
@@ -208,18 +202,36 @@ export const projectsRouter = new Hono<AppEnv>()
 
 		return c.json({ success: true, projectId, defaultKey }, 201);
 	})
-	// GET /v1/projects/:id - Get project details with access keys and quotas
+	// GET /v1/projects/:id - Get project details with access keys, builds, quotas, and sessions
 	.get('/:id', async (c) => {
 		const user = c.get('user')!;
 		const projectId = c.req.param('id');
 		const db = createD1Client(c.env.DB);
 
-		const { project } = await requireProjectAccess(db, projectId, user, 'viewer');
+		const { project, organization, membershipRole } = await requireProjectAccess(
+			db,
+			projectId,
+			user,
+			'viewer'
+		);
+		const effectiveTier = getEffectiveTier(
+			project.tier,
+			organization?.tier,
+			organization?.subscriptionStatus
+		);
 
 		const accessKeys = await db
 			.select()
 			.from(schema.projectAccessKeys)
 			.where(eq(schema.projectAccessKeys.projectId, projectId))
+			.orderBy(desc(schema.projectAccessKeys.createdAt))
+			.all();
+
+		const builds = await db
+			.select()
+			.from(schema.gameBuilds)
+			.where(eq(schema.gameBuilds.projectId, projectId))
+			.orderBy(desc(schema.gameBuilds.uploadedAt))
 			.all();
 
 		const quotas = await db
@@ -228,8 +240,81 @@ export const projectsRouter = new Hono<AppEnv>()
 			.where(eq(schema.projectQuotas.projectId, projectId))
 			.get();
 
-		return c.json({ project, accessKeys, quotas });
+		const sessions = await db
+			.select()
+			.from(schema.telemetrySessions)
+			.where(eq(schema.telemetrySessions.projectId, projectId))
+			.orderBy(desc(schema.telemetrySessions.createdAt))
+			.limit(100)
+			.all();
+
+		const activeKey = accessKeys.find((k) => k.isActive);
+
+		return c.json({
+			project,
+			organization,
+			myRole: membershipRole,
+			effectiveTier,
+			requireKey: Boolean(activeKey),
+			defaultKey: activeKey?.code || null,
+			accessKeys,
+			builds,
+			quotas: quotas || null,
+			sessions
+		});
 	})
+	// POST /v1/projects/:id/access-mode - Toggle playtest access key protection
+	.post(
+		'/:id/access-mode',
+		vValidator('json', v.object({ requireKey: v.boolean() })),
+		async (c) => {
+			const user = c.get('user')!;
+			const projectId = c.req.param('id');
+			const { requireKey } = c.req.valid('json');
+			const db = createD1Client(c.env.DB);
+
+			const { project, organization } = await requireProjectAccess(db, projectId, user, 'editor');
+			const effectiveTier = getEffectiveTier(
+				project.tier,
+				organization?.tier,
+				organization?.subscriptionStatus
+			);
+
+			if (!requireKey) {
+				await db
+					.update(schema.projectAccessKeys)
+					.set({ isActive: false })
+					.where(eq(schema.projectAccessKeys.projectId, projectId));
+			} else {
+				const existingKeys = await db
+					.select()
+					.from(schema.projectAccessKeys)
+					.where(eq(schema.projectAccessKeys.projectId, projectId))
+					.all();
+
+				if (existingKeys.length > 0) {
+					await db
+						.update(schema.projectAccessKeys)
+						.set({ isActive: true })
+						.where(eq(schema.projectAccessKeys.projectId, projectId));
+				} else {
+					const defaultKey = schema.generateNanoID(6).toUpperCase();
+					await db.insert(schema.projectAccessKeys).values({
+						id: crypto.randomUUID(),
+						projectId,
+						name: 'Default Playtest Key',
+						code: defaultKey,
+						maxUses: TierLimits[effectiveTier].maxUsesPerKey,
+						usedCount: 0,
+						isActive: true,
+						createdAt: new Date()
+					});
+				}
+			}
+
+			return c.json({ success: true, requireKey });
+		}
+	)
 	// PATCH /v1/projects/:id - Update project settings
 	.patch('/:id', vValidator('json', UpdateProjectSchema), async (c) => {
 		const user = c.get('user')!;

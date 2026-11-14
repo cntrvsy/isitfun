@@ -249,8 +249,10 @@ export const billingRouter = new Hono<AppEnv>()
 	})
 	// POST /v1/billing/sync-seats/:orgId - Sync Creem subscription seats
 	.post('/sync-seats/:orgId', async (c) => {
+		const user = c.get('user')!;
 		const orgId = c.req.param('orgId');
 		const db = createD1Client(c.env.DB);
+		await requireOrgAccess(db, orgId, user, 'admin');
 		await syncCreemSubscriptionSeats(db, c.env, orgId);
 		return c.json({ success: true });
 	});

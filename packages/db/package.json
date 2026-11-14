@@ -12,10 +12,11 @@
 	"scripts": {
 		"check": "tsc --noEmit",
 		"db:generate": "drizzle-kit generate",
-		"db:migrate": "drizzle-kit migrate",
+		"db:migrate": "CI=true wrangler d1 migrations apply isitfun-db --local -c ../../apps/api/wrangler.jsonc",
+		"db:migrate:remote": "CI=true wrangler d1 migrations apply isitfun-db --remote -c ../../apps/api/wrangler.jsonc",
 		"db:studio": "drizzle-kit studio",
-		"db:sync": "npm run db:generate && CI=true wrangler d1 migrations apply isitfun-db --local -c ../../apps/api/wrangler.jsonc",
-		"db:sync:remote": "npm run db:generate && CI=true wrangler d1 migrations apply isitfun-db --remote -c ../../apps/api/wrangler.jsonc"
+		"db:sync": "npm run db:generate && npm run db:migrate",
+		"db:sync:remote": "npm run db:migrate:remote"
 	},
 	"dependencies": {
 		"@isitfun/shared": "*",

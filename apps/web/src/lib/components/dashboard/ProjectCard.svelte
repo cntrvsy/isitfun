@@ -1,10 +1,21 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import {
 		deleteProject,
 		upgradeProject
 	} from '../../../routes/(app)/portal/dashboard/dashboard.remote';
-	import { Check, Trash2, BarChart2, Upload, Copy, History } from '@lucide/svelte';
+	import {
+		Check,
+		Trash2,
+		BarChart2,
+		Upload,
+		Copy,
+		History,
+		Lock,
+		Globe,
+		Key
+	} from '@lucide/svelte';
 
 	interface Quota {
 		monthlyWriteCount: number | null;
@@ -16,6 +27,8 @@
 		id: string;
 		name: string;
 		tier: string | null;
+		requireKey?: boolean;
+		defaultKey?: string | null;
 		stats?: {
 			totalSessions: number;
 			totalEvents: number;
@@ -26,14 +39,16 @@
 	interface Props {
 		project: Project;
 		orgTier?: string | null;
-		onUpload: (id: string) => void;
-		onViewAnalytics: (id: string) => void;
+		onUpload?: (id: string) => void;
+		onViewAnalytics?: (id: string) => void;
 		onViewBuilds?: (id: string) => void;
 	}
 
 	let { project, orgTier = 'free', onUpload, onViewAnalytics, onViewBuilds }: Props = $props();
 
 	const isFree = $derived(project.tier === 'free' && orgTier !== 'team');
+	const isKeyGated = $derived(project.requireKey ?? Boolean(project.defaultKey));
+	const projectConsoleHref = $derived(resolve('/(app)/portal/projects/[id]', { id: project.id }));
 
 	const del = deleteProject;
 	const upgrade = upgradeProject;
@@ -43,7 +58,12 @@
 	let isCopied = $state(false);
 
 	function handleCopy() {
-		const playUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/play/${project.id}`;
+		const origin = typeof window !== 'undefined' ? window.location.origin : '';
+		const baseUrl = `${origin}/play/${project.id}`;
+		const playUrl =
+			isKeyGated && project.defaultKey
+				? `${baseUrl}?key=${encodeURIComponent(project.defaultKey)}`
+				: baseUrl;
 		navigator.clipboard.writeText(playUrl).then(() => {
 			isCopied = true;
 			setTimeout(() => {
@@ -61,12 +81,27 @@
 		<div class="mb-4 flex items-start justify-between gap-3">
 			<div>
 				<h3 class="text-lg font-bold tracking-tight text-slate-900">
-					{project.name}
+					<a href={projectConsoleHref} class="transition-colors hover:text-purple-700">
+						{project.name}
+					</a>
 				</h3>
 				<span class="font-mono text-[11px] text-slate-400">ID: {project.id}</span>
 			</div>
 
-			<div class="flex items-center gap-1.5">
+			<div class="flex flex-wrap items-center gap-1.5">
+				{#if isKeyGated}
+					<span
+						class="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 uppercase"
+					>
+						<Lock class="h-2.5 w-2.5" /> Key-Gated
+					</span>
+				{:else}
+					<span
+						class="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 uppercase"
+					>
+						<Globe class="h-2.5 w-2.5" /> Public
+					</span>
+				{/if}
 				{#if isFree}
 					<span
 						class="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600 uppercase"
@@ -111,13 +146,23 @@
 	<!-- Bottom Action Controls -->
 	<div class="flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
 		<div class="flex flex-wrap items-center gap-2">
-			<button
-				onclick={() => onViewAnalytics(project.id)}
-				class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition-all hover:bg-slate-800"
-				aria-label="View Analytics"
-			>
-				<BarChart2 class="h-3.5 w-3.5" /> Analytics
-			</button>
+			{#if onViewAnalytics}
+				<button
+					onclick={() => onViewAnalytics?.(project.id)}
+					class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition-all hover:bg-slate-800"
+					aria-label="View Analytics"
+				>
+					<BarChart2 class="h-3.5 w-3.5" /> Analytics
+				</button>
+			{:else}
+				<a
+					href={projectConsoleHref}
+					class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition-all hover:bg-slate-800"
+					aria-label="View Analytics"
+				>
+					<BarChart2 class="h-3.5 w-3.5" /> Console
+				</a>
+			{/if}
 			<button
 				onclick={handleCopy}
 				class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50"
@@ -126,16 +171,25 @@
 				{#if isCopied}
 					<Check class="h-3.5 w-3.5 text-emerald-600" /> Copied
 				{:else}
-					<Copy class="h-3.5 w-3.5 text-slate-400" /> Link
+					<Copy class="h-3.5 w-3.5 text-slate-400" /> {isKeyGated ? 'Invite Link' : 'Public Link'}
 				{/if}
 			</button>
-			<button
-				onclick={() => onUpload(project.id)}
+			<a
+				href="{projectConsoleHref}?tab=access"
 				class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50"
-				aria-label="Upload game bundle"
+				aria-label="Manage access keys"
 			>
-				<Upload class="h-3.5 w-3.5" /> Upload ZIP
-			</button>
+				<Key class="h-3.5 w-3.5" /> Access
+			</a>
+			{#if onUpload}
+				<button
+					onclick={() => onUpload?.(project.id)}
+					class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50"
+					aria-label="Upload game bundle"
+				>
+					<Upload class="h-3.5 w-3.5" /> Upload ZIP
+				</button>
+			{/if}
 			{#if onViewBuilds}
 				<button
 					onclick={() => onViewBuilds?.(project.id)}
@@ -144,6 +198,14 @@
 				>
 					<History class="h-3.5 w-3.5" /> Builds
 				</button>
+			{:else}
+				<a
+					href="{projectConsoleHref}?tab=builds"
+					class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50"
+					aria-label="View build history"
+				>
+					<History class="h-3.5 w-3.5" /> Builds
+				</a>
 			{/if}
 
 			{#if isFree}

@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { eq, inArray, desc, sql } from 'drizzle-orm';
+import { eq, and, inArray, desc, sql } from 'drizzle-orm';
 import { createD1Client, schema } from '@isitfun/db';
 import type { AppEnv } from '../../types';
 import { sessionMiddleware, requireAuth } from '../../middleware/auth';
@@ -99,11 +99,12 @@ export const dashboardRouter = new Hono<AppEnv>()
 			userProjects.unshift(demoProject);
 		}
 
-		// 4. Fetch recent sessions and aggregate session & log counts
+		// 4. Fetch recent sessions, access keys, and aggregate session & log counts
 		const projectIds = userProjects.map((p) => p.id);
 		let recentSessions: Array<typeof schema.telemetrySessions.$inferSelect> = [];
 		const sessionCounts: Record<string, number> = {};
 		const logCounts: Record<string, number> = {};
+		const activeKeyByProject: Record<string, string> = {};
 
 		if (projectIds.length > 0) {
 			recentSessions = await db
@@ -129,10 +130,33 @@ export const dashboardRouter = new Hono<AppEnv>()
 				sessionCounts[row.projectId] = Number(row.totalSessions || 0);
 				logCounts[row.projectId] = Number(row.totalEvents || 0);
 			}
+
+			const activeKeys = await db
+				.select({
+					projectId: schema.projectAccessKeys.projectId,
+					code: schema.projectAccessKeys.code
+				})
+				.from(schema.projectAccessKeys)
+				.where(
+					and(
+						inArray(schema.projectAccessKeys.projectId, projectIds),
+						eq(schema.projectAccessKeys.isActive, true)
+					)
+				)
+				.orderBy(desc(schema.projectAccessKeys.createdAt))
+				.all();
+
+			for (const k of activeKeys) {
+				if (!activeKeyByProject[k.projectId]) {
+					activeKeyByProject[k.projectId] = k.code;
+				}
+			}
 		}
 
 		const projectsWithStats = userProjects.map((project) => ({
 			...project,
+			requireKey: Boolean(activeKeyByProject[project.id]),
+			defaultKey: activeKeyByProject[project.id] || null,
 			stats: {
 				totalSessions: sessionCounts[project.id] || 0,
 				totalEvents: logCounts[project.id] || 0

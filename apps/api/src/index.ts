@@ -138,9 +138,6 @@ const v1 = new Hono<AppEnv>()
 			allOk ? 200 : 503
 		);
 	})
-	.get('/debug-sentry', () => {
-		throw new Error('My first Sentry error from @isitfun/api!');
-	})
 	.route('/auth', authRouter)
 	.route('/telemetry', telemetryRouter)
 	.route('/projects', projectsRouter)

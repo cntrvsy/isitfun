@@ -30,6 +30,10 @@ export const load: PageServerLoad = async ({ url, cookies, locals }) => {
 		maxAge: 60 * 60 * 24 // 24 hours
 	});
 
+	if (locals.session && locals.user) {
+		throw redirect(302, '/portal/dashboard?joined=1');
+	}
+
 	// Redirect to auth portal to complete sign in handshake
-	throw redirect(302, '/auth');
+	throw redirect(302, '/auth?invite=1');
 };

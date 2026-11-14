@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { refreshAll } from '$app/navigation';
-	import { updateProfile } from './profile.remote';
+	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import Footer from '#lib/components/Footer.svelte';
-	import { Shield } from '@lucide/svelte';
+	import { Shield, AlertCircle, CheckCircle2 } from '@lucide/svelte';
 
-	let { data } = $props();
+	let { data, form } = $props();
 
 	let firstNameVal = $state('');
 	let lastNameVal = $state('');
@@ -13,18 +13,10 @@
 	$effect(() => {
 		firstNameVal = data.profile?.firstName || data.user.name?.split(' ')[0] || '';
 		lastNameVal = data.profile?.lastName || data.user.name?.split(' ').slice(1).join(' ') || '';
-		orgNameVal = data.profile?.organizationName || '';
+		orgNameVal = data.personalOrgName || data.profile?.organizationName || '';
 	});
 
 	let isSaving = $state(false);
-	let saveStatus = $state<string | null>(null);
-
-	function showStatus(msg: string) {
-		saveStatus = msg;
-		setTimeout(() => {
-			if (saveStatus === msg) saveStatus = null;
-		}, 3000);
-	}
 </script>
 
 <svelte:head>
@@ -37,15 +29,23 @@
 	<div class="mb-8">
 		<h1 class="text-2xl font-bold tracking-tight text-slate-900">Account Settings</h1>
 		<p class="mt-1 text-xs text-slate-500">
-			Manage your personal details, developer workspace profile, and authentication preferences.
+			Manage your personal details and personal workspace name across the platform.
 		</p>
 	</div>
 
-	{#if saveStatus}
+	{#if form?.success}
 		<div
-			class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800"
+			class="mb-6 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800"
 		>
-			{saveStatus}
+			<CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
+			<span>Profile and workspace name updated successfully!</span>
+		</div>
+	{:else if form?.error}
+		<div
+			class="mb-6 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800"
+		>
+			<AlertCircle class="h-4 w-4 shrink-0 text-rose-600" />
+			<span>{form.error}</span>
 		</div>
 	{/if}
 
@@ -68,7 +68,7 @@
 						class="mt-1 inline-flex items-center gap-1 text-xs font-bold text-purple-700 capitalize"
 					>
 						<Shield class="h-3.5 w-3.5" />
-						{data.user.role || 'Developer'}
+						{(data.user.role || 'game_developer').replace('_', ' ')}
 					</span>
 				</div>
 
@@ -83,23 +83,21 @@
 		<div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
 			<h2 class="text-sm font-bold tracking-wider text-slate-900 uppercase">Developer Profile</h2>
 			<p class="mt-1 text-xs text-slate-500">
-				Your name and studio will appear on project invitations and team workspaces.
+				Your display name appears in team rosters, and your workspace name labels your personal
+				projects.
 			</p>
 
 			<form
-				{...updateProfile.enhance(async ({ submit }) => {
+				method="POST"
+				action="?/updateProfile"
+				use:enhance={() => {
 					isSaving = true;
-					try {
-						if (await submit()) {
-							showStatus('Profile updated successfully!');
-							await refreshAll();
-						}
-					} catch (e) {
-						console.error(e);
-					} finally {
+					return async ({ update }) => {
+						await update({ reset: false });
+						await invalidateAll();
 						isSaving = false;
-					}
-				})}
+					};
+				}}
 				class="mt-6 space-y-4"
 			>
 				<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -109,11 +107,12 @@
 						</label>
 						<input
 							id="firstName"
+							name="firstName"
+							type="text"
 							placeholder="e.g. Jane"
 							class="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:border-purple-600 focus:outline-none"
 							required
 							bind:value={firstNameVal}
-							{...updateProfile.fields.firstName.as('text')}
 						/>
 					</div>
 
@@ -123,25 +122,27 @@
 						</label>
 						<input
 							id="lastName"
+							name="lastName"
+							type="text"
 							placeholder="e.g. Doe"
 							class="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:border-purple-600 focus:outline-none"
 							required
 							bind:value={lastNameVal}
-							{...updateProfile.fields.lastName.as('text')}
 						/>
 					</div>
 				</div>
 
 				<div>
 					<label class="mb-1.5 block text-xs font-semibold text-slate-700" for="organizationName">
-						Studio / Organization Name (Optional)
+						Personal Workspace Name (Optional)
 					</label>
 					<input
 						id="organizationName"
+						name="organizationName"
+						type="text"
 						placeholder="e.g. Pixel Arts Studio"
 						class="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:border-purple-600 focus:outline-none"
 						bind:value={orgNameVal}
-						{...updateProfile.fields.organizationName.as('text')}
 					/>
 				</div>
 

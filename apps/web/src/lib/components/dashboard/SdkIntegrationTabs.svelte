@@ -3,9 +3,10 @@
 
 	interface Props {
 		origin: string;
+		projectId?: string;
 	}
 
-	let { origin }: Props = $props();
+	let { origin, projectId = 'YOUR_PROJECT_ID' }: Props = $props();
 
 	let activeGuideTab = $state<'js' | 'godot' | 'unity' | 'phaser'>('js');
 	let copiedSnippet = $state(false);
@@ -48,7 +49,7 @@
 					class="mt-2 overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-xs text-slate-200"
 				>
 					<pre><code
-							>&lt;script src="{origin}/assets/overlay-widget.js" data-project="YOUR_PROJECT_ID"&gt;&lt;/script&gt;</code
+							>&lt;script src="{origin}/assets/overlay-widget.js" data-project="{projectId}"&gt;&lt;/script&gt;</code
 						></pre>
 				</div>
 			</div>

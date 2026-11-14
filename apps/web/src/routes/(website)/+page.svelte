@@ -228,7 +228,7 @@
 				</p>
 			</div>
 
-			<div class="mx-auto grid max-w-4xl grid-cols-1 gap-8 md:grid-cols-2">
+			<div class="mx-auto grid max-w-6xl grid-cols-1 gap-8 md:grid-cols-3">
 				<!-- Free Tier -->
 				<div
 					class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-8 shadow-sm"
@@ -312,6 +312,46 @@
 						class="w-full rounded-lg bg-purple-600 py-3 text-center text-xs font-semibold text-white transition-all hover:bg-purple-700"
 					>
 						Get Project Pass
+					</a>
+				</div>
+
+				<!-- Team Studio Tier -->
+				<div
+					class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-900 p-8 text-white shadow-sm"
+				>
+					<div>
+						<div class="mb-1 text-xs font-semibold text-purple-300">COLLABORATION</div>
+						<h3 class="mb-2 text-2xl font-bold text-white">Team Studio</h3>
+						<p class="mb-6 text-xs leading-relaxed text-slate-300">
+							Shared workspaces, role permissions, and studio-wide WebGL hosting for indie teams.
+						</p>
+
+						<div class="mb-6 flex items-baseline gap-1">
+							<span class="text-4xl font-extrabold text-white">£5</span>
+							<span class="text-xs font-medium text-slate-400">/ seat / mo</span>
+						</div>
+
+						<ul class="mb-8 space-y-3 border-t border-slate-800 pt-6 text-xs text-slate-300">
+							<li class="flex items-center gap-2.5 font-medium text-white">
+								<Check class="h-4 w-4 text-purple-400" /> Shared org workspaces &amp; role RBAC
+							</li>
+							<li class="flex items-center gap-2.5">
+								<Check class="h-4 w-4 text-purple-400" /> 20 GB shared build storage quota
+							</li>
+							<li class="flex items-center gap-2.5">
+								<Check class="h-4 w-4 text-purple-400" /> All team projects unlocked automatically
+							</li>
+							<li class="flex items-center gap-2.5">
+								<Check class="h-4 w-4 text-purple-400" /> Team invite links &amp; playtest key bypass
+							</li>
+						</ul>
+					</div>
+
+					<a
+						href={resolve('/(app)/auth')}
+						class="w-full rounded-lg bg-white py-3 text-center text-xs font-semibold text-slate-900 transition-all hover:bg-slate-100"
+					>
+						Start Team Studio
 					</a>
 				</div>
 			</div>

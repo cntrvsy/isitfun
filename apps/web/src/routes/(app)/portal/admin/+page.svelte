@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import Footer from '#lib/components/Footer.svelte';
 	import {
 		Users,
@@ -7,10 +8,15 @@
 		BarChart3,
 		Database,
 		HardDrive,
-		ShieldCheck
+		Zap,
+		AlertOctagon,
+		Power
 	} from '@lucide/svelte';
 
-	let { data } = $props();
+	let { data, form } = $props();
+
+	let togglingKillSwitch = $state(false);
+	const killSwitchActive = $derived(Boolean(data.killSwitchDisabled));
 
 	const cards = $derived([
 		{
@@ -101,7 +107,7 @@
 														? 'bg-blue-600'
 														: 'bg-emerald-600'}"
 											></span>
-											{item.role.replace('_', ' ')}
+											{(item.role || 'user').replace('_', ' ')}
 										</span>
 									</td>
 									<td class="p-3 text-xs text-slate-500">
@@ -131,9 +137,19 @@
 		</section>
 
 		<!-- Diagnostics Sidebar -->
-		<section>
+		<section class="space-y-6">
 			<div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-				<h2 class="text-sm font-bold tracking-wider text-slate-900 uppercase">Service State</h2>
+				<div class="flex items-center justify-between">
+					<h2 class="text-sm font-bold tracking-wider text-slate-900 uppercase">Service State</h2>
+					<span
+						class="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase {data.health?.status ===
+						'healthy'
+							? 'bg-emerald-50 text-emerald-700'
+							: 'bg-rose-50 text-rose-700'}"
+					>
+						{data.health?.status || 'unknown'}
+					</span>
+				</div>
 
 				<div class="mt-4 space-y-3">
 					<div
@@ -146,11 +162,19 @@
 								<span class="font-mono text-[10px] text-slate-400">isitfun-db</span>
 							</div>
 						</div>
-						<span
-							class="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
-						>
-							<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Online
-						</span>
+						{#if data.health?.checks?.db}
+							<span
+								class="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
+							>
+								<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Online
+							</span>
+						{:else}
+							<span
+								class="inline-flex items-center gap-1 rounded bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700"
+							>
+								<span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span> Degraded
+							</span>
+						{/if}
 					</div>
 
 					<div
@@ -163,30 +187,115 @@
 								<span class="font-mono text-[10px] text-slate-400">GAMES_BUCKET</span>
 							</div>
 						</div>
-						<span
-							class="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
-						>
-							<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Online
-						</span>
+						{#if data.health?.checks?.r2}
+							<span
+								class="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
+							>
+								<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Online
+							</span>
+						{:else}
+							<span
+								class="inline-flex items-center gap-1 rounded bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700"
+							>
+								<span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span> Degraded
+							</span>
+						{/if}
 					</div>
 
 					<div
 						class="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 p-3.5"
 					>
 						<div class="flex items-center gap-3">
-							<ShieldCheck class="h-4 w-4 text-emerald-600" />
+							<Zap class="h-4 w-4 text-amber-600" />
 							<div>
-								<h4 class="text-xs font-bold text-slate-900">Better Auth Engine</h4>
-								<span class="font-mono text-[10px] text-slate-400">v1.6.9 edge</span>
+								<h4 class="text-xs font-bold text-slate-900">Edge KV Control</h4>
+								<span class="font-mono text-[10px] text-slate-400">DRIFTER_CONTROL</span>
 							</div>
 						</div>
-						<span
-							class="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
-						>
-							<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Active
-						</span>
+						{#if data.health?.checks?.kv}
+							<span
+								class="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
+							>
+								<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Online
+							</span>
+						{:else}
+							<span
+								class="inline-flex items-center gap-1 rounded bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700"
+							>
+								<span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span> Degraded
+							</span>
+						{/if}
 					</div>
 				</div>
+			</div>
+
+			<!-- Emergency Edge Kill-Switch Card -->
+			<div
+				class="rounded-2xl border p-6 shadow-xs {killSwitchActive
+					? 'border-rose-300 bg-rose-50/60'
+					: 'border-slate-200 bg-white'}"
+			>
+				<div class="flex items-start justify-between gap-3">
+					<div class="flex items-center gap-2">
+						<AlertOctagon
+							class="h-4 w-4 {killSwitchActive ? 'text-rose-600' : 'text-slate-500'}"
+						/>
+						<h2 class="text-sm font-bold tracking-wider text-slate-900 uppercase">
+							Emergency Edge Kill-Switch
+						</h2>
+					</div>
+					<span
+						class="rounded px-2 py-0.5 text-[10px] font-bold uppercase {killSwitchActive
+							? 'bg-rose-600 text-white'
+							: 'bg-emerald-50 text-emerald-700'}"
+					>
+						{killSwitchActive ? 'Triggered (Blocked)' : 'Normal'}
+					</span>
+				</div>
+
+				<p class="mt-2 text-xs leading-relaxed text-slate-600">
+					Halts telemetry ingestion and edge playtest distribution immediately via
+					<code class="rounded bg-slate-100 px-1 py-0.5 font-mono text-[11px]"
+						>DRIFTER_CONTROL</code
+					>.
+				</p>
+
+				{#if form?.error}
+					<p class="mt-3 rounded-lg bg-rose-100 px-3 py-2 text-xs font-medium text-rose-800">
+						{form.error}
+					</p>
+				{/if}
+
+				<form
+					method="POST"
+					action="?/toggleKillSwitch"
+					class="mt-4"
+					use:enhance={() => {
+						togglingKillSwitch = true;
+						return async ({ update }) => {
+							togglingKillSwitch = false;
+							await update();
+						};
+					}}
+				>
+					<input type="hidden" name="disabled" value={killSwitchActive ? 'false' : 'true'} />
+					<button
+						type="submit"
+						disabled={togglingKillSwitch}
+						class="inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition-all disabled:opacity-50 {killSwitchActive
+							? 'bg-emerald-600 text-white hover:bg-emerald-700'
+							: 'bg-rose-600 text-white hover:bg-rose-700'}"
+					>
+						<Power class="h-3.5 w-3.5" />
+						{#if togglingKillSwitch}
+							Updating...
+						{:else if killSwitchActive}
+							Restore Edge Ingestion
+						{:else}
+							Activate Edge Kill-Switch
+						{/if}
+					</button>
+				</form>
 			</div>
 		</section>
 	</div>

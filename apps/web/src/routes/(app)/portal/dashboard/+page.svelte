@@ -1,30 +1,25 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import CreateProjectModal from '#lib/components/dashboard/CreateProjectModal.svelte';
 	import UploadModal from '#lib/components/dashboard/UploadModal.svelte';
-	import BuildHistoryModal from '#lib/components/dashboard/BuildHistoryModal.svelte';
-	import PlaytestChart from '#lib/components/charts/PlaytestChart.svelte';
-	import ConsoleInspectorModal from '#lib/components/dashboard/ConsoleInspectorModal.svelte';
 	import OnboardingTourModal from '#lib/components/dashboard/OnboardingTourModal.svelte';
 	import TeamManagementModal from '#lib/components/dashboard/TeamManagementModal.svelte';
 	import CreateOrgModal from '#lib/components/dashboard/CreateOrgModal.svelte';
 	import ProjectCard from '#lib/components/dashboard/ProjectCard.svelte';
 	import SdkIntegrationTabs from '#lib/components/dashboard/SdkIntegrationTabs.svelte';
-	import DataTable from '#lib/components/ui/DataTable.svelte';
 	import Footer from '#lib/components/Footer.svelte';
-	import { refreshAll } from '$app/navigation';
 	import {
 		Plus,
-		Download,
 		BarChart3,
 		HardDrive,
 		Activity,
-		Inbox,
 		Settings,
-		Sparkles
+		Sparkles,
+		CheckCircle2
 	} from '@lucide/svelte';
 	import { onMount } from 'svelte';
-	import { renderSnippet } from '@tanstack/svelte-table';
 
 	let { data } = $props();
 
@@ -32,15 +27,8 @@
 	let showCreateModal = $state(false);
 	let selectedProjectId = $state('');
 	let showUploadModal = $state(false);
-	let showBuildsModal = $state(false);
-	let selectedBuildsProjectId = $state('');
 	let showOnboardingModal = $state(false);
 	let origin = $state('https://isitfun.frstudios.co.ke');
-
-	function handleOpenBuilds(id: string) {
-		selectedBuildsProjectId = id;
-		showBuildsModal = true;
-	}
 
 	// Multi-tenancy States
 	let selectedWorkspaceId = $state('');
@@ -48,32 +36,29 @@
 		data.organizations.find((o: any) => o.type === 'personal') || data.organizations[0]
 	);
 
+	const showJoinedBanner = $derived(page.url.searchParams.get('joined') === '1');
+
 	$effect(() => {
-		if (!selectedWorkspaceId && personalOrg) {
+		const orgParam = page.url.searchParams.get('org');
+		if (orgParam && data.organizations.some((o) => o.id === orgParam)) {
+			selectedWorkspaceId = orgParam;
+		} else if (
+			(!selectedWorkspaceId || !data.organizations.some((o) => o.id === selectedWorkspaceId)) &&
+			personalOrg
+		) {
 			selectedWorkspaceId = personalOrg.id;
 		}
 	});
 
+	function selectWorkspace(orgId: string) {
+		selectedWorkspaceId = orgId;
+		goto(`${resolve('/(app)/portal/dashboard')}?org=${encodeURIComponent(orgId)}`, {
+			replace: true
+		});
+	}
+
 	let showCreateOrgModal = $state(false);
 	let showOrgSettings = $state(false);
-
-	// Analytics View States
-	let activeProjectAnalyticsId = $state<string | null>(null);
-	let showInspectorModal = $state(false);
-	let inspectorSessionId = $state('');
-
-	const activeProject = $derived(data.projects.find((p) => p.id === activeProjectAnalyticsId));
-
-	const projectSessions = $derived(
-		activeProject
-			? data.recentSessions.filter((session) => session.projectId === activeProject.id)
-			: []
-	);
-
-	function inspectSession(session: (typeof data.recentSessions)[number]) {
-		inspectorSessionId = session.id;
-		showInspectorModal = true;
-	}
 
 	// Derived Workspace Variables
 	const activeOrg = $derived(
@@ -121,107 +106,7 @@
 			? 'pro'
 			: selectedProject?.tier || 'free'
 	);
-
-	// TanStack Table Column Definitions with Svelte 5 Snippets
-	const sessionColumns = $derived<any[]>([
-		{
-			accessorKey: 'createdAt',
-			header: 'Started',
-			cell: (info: any) => renderSnippet(startedCell, info)
-		},
-		{
-			accessorKey: 'id',
-			header: 'Session ID',
-			cell: (info: any) => renderSnippet(sessionIdCell, info)
-		},
-		{
-			accessorKey: 'duration',
-			header: 'Duration',
-			cell: (info: any) => `${info.getValue() ?? 0}s`
-		},
-		{
-			accessorKey: 'logCount',
-			header: 'Logs',
-			cell: (info: any) => info.getValue()
-		},
-		{
-			accessorKey: 'avgFps',
-			header: 'Avg FPS',
-			cell: (info: any) => (info.getValue() ? `${info.getValue()} FPS` : '—')
-		},
-		{
-			accessorKey: 'sentiment',
-			header: 'Sentiment',
-			cell: (info: any) => renderSnippet(sentimentCell, info)
-		},
-		{
-			accessorKey: 'hasCrashed',
-			header: 'Status',
-			cell: (info: any) => renderSnippet(statusCell, info)
-		},
-		{
-			id: 'actions',
-			header: '',
-			cell: (info: any) => renderSnippet(actionCell, info)
-		}
-	]);
 </script>
-
-{#snippet startedCell({ getValue }: any)}
-	<span class="font-mono text-[11px] whitespace-nowrap text-slate-500">
-		{new Date(getValue()).toLocaleString()}
-	</span>
-{/snippet}
-
-{#snippet sessionIdCell({ getValue }: any)}
-	<span class="font-mono text-[11px] font-semibold text-slate-900">
-		{getValue().slice(0, 8)}
-	</span>
-{/snippet}
-
-{#snippet sentimentCell({ getValue }: any)}
-	{#if getValue() === 'fun'}
-		<span class="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
-			>Fun</span
-		>
-	{:else if getValue() === 'neutral'}
-		<span class="rounded bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700"
-			>Neutral</span
-		>
-	{:else if getValue() === 'unfun'}
-		<span class="rounded bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">Unfun</span
-		>
-	{:else}
-		<span class="text-slate-400">—</span>
-	{/if}
-{/snippet}
-
-{#snippet statusCell({ getValue }: any)}
-	{#if getValue()}
-		<span
-			class="inline-flex items-center gap-1 rounded bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700"
-		>
-			<span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span> Crashed
-		</span>
-	{:else}
-		<span
-			class="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
-		>
-			<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> Clean
-		</span>
-	{/if}
-{/snippet}
-
-{#snippet actionCell({ row }: any)}
-	<div class="text-right">
-		<button
-			onclick={() => inspectSession(row.original)}
-			class="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-		>
-			Inspect
-		</button>
-	</div>
-{/snippet}
 
 <svelte:head>
 	<title>Developer Portal | Is It Fun?</title>
@@ -233,6 +118,15 @@
 
 <!-- Main Content Area -->
 <main class="mx-auto mt-8 w-full max-w-7xl flex-1 px-6 pb-24 lg:px-12">
+	{#if showJoinedBanner}
+		<div
+			class="mb-6 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800"
+		>
+			<CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
+			<span>You have joined the team workspace! Switch workspaces below if needed.</span>
+		</div>
+	{/if}
+
 	<!-- Workspace Switcher Ribbon -->
 	<div
 		class="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-5"
@@ -241,7 +135,8 @@
 			<span class="text-xs font-semibold text-slate-500">Workspace</span>
 			<div class="relative">
 				<select
-					bind:value={selectedWorkspaceId}
+					value={selectedWorkspaceId}
+					onchange={(e) => selectWorkspace(e.currentTarget.value)}
 					class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 shadow-xs transition-all focus:border-purple-600 focus:outline-none"
 				>
 					{#each data.organizations as org (org.id)}
@@ -367,147 +262,25 @@
 			</h2>
 		</div>
 
-		{#if activeProjectAnalyticsId}
-			{#if activeProject}
-				<div class="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-					<!-- Breadcrumb Header -->
-					<div
-						class="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5"
-					>
-						<div class="flex items-center gap-3">
-							<button
-								onclick={() => (activeProjectAnalyticsId = null)}
-								class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-							>
-								← Back to Projects
-							</button>
-							<div class="h-4 w-px bg-slate-200"></div>
-							<h3 class="text-lg font-bold text-slate-900">
-								{activeProject.name}
-								<span class="font-mono text-xs font-normal text-slate-400"
-									>({activeProject.id})</span
-								>
-							</h3>
-						</div>
-						<div class="flex items-center gap-2">
-							<span
-								class="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600 uppercase"
-							>
-								{activeProject.tier}
-							</span>
-							{#if activeProject.tier === 'pro' || activeOrg?.tier === 'team'}
-								<span
-									class="rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-xs font-semibold text-purple-700"
-								>
-									Pro Limits
-								</span>
-							{/if}
-						</div>
-					</div>
-
-					<!-- Telemetry Aggregation Stats -->
-					<div class="mb-6 grid grid-cols-2 gap-4">
-						<div class="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
-							<span class="block text-xs font-medium text-slate-500">Total Play Sessions</span>
-							<span class="mt-1 block font-mono text-2xl font-bold text-slate-900">
-								{activeProject.stats?.totalSessions || 0}
-							</span>
-						</div>
-						<div class="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
-							<span class="block text-xs font-medium text-slate-500">Custom Log Events</span>
-							<span class="mt-1 block font-mono text-2xl font-bold text-slate-900">
-								{activeProject.stats?.totalEvents || 0}
-							</span>
-						</div>
-					</div>
-
-					<!-- Layerchart Visual Analytics -->
-					<div class="mb-8">
-						<PlaytestChart sessions={projectSessions} />
-					</div>
-
-					<!-- Export Data Options -->
-					<div
-						class="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-100 bg-slate-50/70 p-5"
-					>
-						<div>
-							<h4 class="text-xs font-bold tracking-wider text-slate-900 uppercase">
-								Export Raw Playtest Data
-							</h4>
-							<p class="mt-0.5 text-xs text-slate-500">
-								Download raw session JSON, CSV, or complete log archives.
-							</p>
-						</div>
-						<div class="flex flex-wrap gap-2">
-							<a
-								href={resolve('/(app)/portal/dashboard/projects/[id]/export/json', {
-									id: activeProject.id
-								})}
-								download
-								class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-							>
-								<Download class="h-3.5 w-3.5" /> JSON
-							</a>
-							<a
-								href={resolve('/(app)/portal/dashboard/projects/[id]/export/csv', {
-									id: activeProject.id
-								})}
-								download
-								class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-							>
-								<Download class="h-3.5 w-3.5" /> CSV
-							</a>
-							<a
-								href={resolve('/(app)/portal/dashboard/projects/[projectId]/export/zip', {
-									projectId: activeProject.id
-								})}
-								download
-								class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-							>
-								<Download class="h-3.5 w-3.5" /> ZIP
-							</a>
-						</div>
-					</div>
-
-					<!-- Sessions Table powered by TanStack Table -->
-					<div class="space-y-3">
-						<div class="flex items-center justify-between">
-							<h4 class="text-xs font-bold tracking-wider text-slate-500 uppercase">
-								Playtest Sessions
-							</h4>
-						</div>
-
-						{#if projectSessions.length === 0}
-							<div
-								class="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 py-12 text-center"
-							>
-								<Inbox class="mx-auto h-8 w-8 text-slate-400" />
-								<h4 class="mt-2 text-xs font-bold text-slate-800">No playtests yet</h4>
-								<p class="mt-1 text-xs text-slate-500">
-									Send your game link to playtesters to start recording sessions.
-								</p>
-							</div>
-						{:else}
-							<DataTable
-								data={projectSessions}
-								columns={sessionColumns}
-								pageSize={10}
-								searchPlaceholder="Search session logs or sentiment..."
-							/>
-						{/if}
-					</div>
-				</div>
-			{/if}
+		{#if activeWorkspaceProjects.length === 0}
+			<div
+				class="rounded-2xl border border-dashed border-slate-200 bg-white py-14 text-center shadow-xs"
+			>
+				<p class="text-sm font-semibold text-slate-800">No projects in this workspace yet</p>
+				<p class="mt-1 text-xs text-slate-500">
+					Create your first playtest project to upload builds and collect telemetry.
+				</p>
+				<button
+					onclick={() => (showCreateModal = true)}
+					class="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+				>
+					<Plus class="h-3.5 w-3.5" /> New Project
+				</button>
+			</div>
 		{:else}
 			<div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
 				{#each activeWorkspaceProjects as project (project.id)}
-					<ProjectCard
-						{project}
-						orgTier={activeOrg?.tier}
-						onUpload={handleOpenUpload}
-						onViewAnalytics={(id) => (activeProjectAnalyticsId = id)}
-						onViewBuilds={handleOpenBuilds}
-					/>
+					<ProjectCard {project} orgTier={activeOrg?.tier} onUpload={handleOpenUpload} />
 				{/each}
 			</div>
 		{/if}
@@ -528,25 +301,10 @@
 	isFree={selectedProjectTier === 'free'}
 />
 
-<BuildHistoryModal
-	bind:show={showBuildsModal}
-	projectId={selectedBuildsProjectId}
-	onRollbackComplete={() => refreshAll()}
-/>
-
 <CreateOrgModal
 	show={showCreateOrgModal}
 	onClose={() => (showCreateOrgModal = false)}
-	onCreated={(newOrgId) => (selectedWorkspaceId = newOrgId)}
+	onCreated={(newOrgId) => selectWorkspace(newOrgId)}
 />
-
-{#if activeProjectAnalyticsId}
-	<ConsoleInspectorModal
-		isOpen={showInspectorModal}
-		sessionId={inspectorSessionId}
-		projectId={activeProjectAnalyticsId}
-		onClose={() => (showInspectorModal = false)}
-	/>
-{/if}
 
 <OnboardingTourModal isOpen={showOnboardingModal} onClose={() => (showOnboardingModal = false)} />

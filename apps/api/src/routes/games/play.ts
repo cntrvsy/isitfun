@@ -3,11 +3,13 @@ import { eq, and, sql } from 'drizzle-orm';
 import { createD1Client, schema } from '@isitfun/db';
 import { validateAccessKey } from '@isitfun/shared';
 import type { AppEnv } from '../../types';
+import { sessionMiddleware } from '../../middleware/auth';
 import { createR2Response } from '../../lib/r2';
 import { signSession, verifySession } from '../../lib/crypto';
 import { getDemoPingPongHtml } from '../../lib/demo-game';
 
 export const playRouter = new Hono<AppEnv>();
+playRouter.use('*', sessionMiddleware);
 
 const sessionCookieName = (id: string) => `play_session_${id}`;
 const keyCookieName = (id: string) => `play_key_${id}`;
@@ -206,7 +208,27 @@ playRouter.get('/:projectId/:file{.*}?', async (c) => {
 	const hasVerifiedSession =
 		activeSessionCookie && (await verifySession(activeSessionCookie, projectId, secret));
 
-	if (!hasVerifiedSession) {
+	const user = c.get('user');
+	let isAuthorizedDeveloper = false;
+	if (user) {
+		if (user.role === 'admin' || project.userId === user.id) {
+			isAuthorizedDeveloper = true;
+		} else if (project.organizationId) {
+			const membership = await db
+				.select()
+				.from(schema.organizationMemberships)
+				.where(
+					and(
+						eq(schema.organizationMemberships.organizationId, project.organizationId),
+						eq(schema.organizationMemberships.userId, user.id)
+					)
+				)
+				.get();
+			if (membership) isAuthorizedDeveloper = true;
+		}
+	}
+
+	if (!hasVerifiedSession && !isAuthorizedDeveloper) {
 		if (keys.length > 0) {
 			const matchingKey = keys.find(
 				(k) => k.code.toUpperCase() === (targetCode || '').toUpperCase()
@@ -227,9 +249,6 @@ playRouter.get('/:projectId/:file{.*}?', async (c) => {
 
 				setKeyCookieHeader = `${keyCookieName(projectId)}=${matchingKey.code}; Path=/play/${projectId}; Max-Age=86400; SameSite=Lax; HttpOnly; Secure`;
 			}
-		} else {
-			// Project has no active keys; it is private/unplayable
-			return c.redirect(`/playgame?projectId=${projectId}&error=not_found`);
 		}
 	}
 

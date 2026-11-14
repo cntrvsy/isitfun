@@ -195,67 +195,6 @@ export const removeMember = form(
 	}
 );
 
-export const createAccessKey = form(
-	v.object({
-		projectId: v.pipe(v.string(), v.nonEmpty('Project ID is required')),
-		name: v.pipe(v.string(), v.nonEmpty('Key name is required')),
-		maxUses: v.optional(v.number()),
-		expiresAt: v.optional(v.string())
-	}),
-	async (data) => {
-		const { locals } = requireAuthContext();
-		const json = await unwrapResponse<{ key: unknown }>(
-			locals.api.v1.projects[':id'].keys.$post({
-				param: { id: data.projectId },
-				json: {
-					name: data.name.trim(),
-					maxUses: data.maxUses,
-					expiresAt: data.expiresAt
-				}
-			}),
-			'Failed to create access key'
-		);
-
-		return { success: true, key: json.key };
-	}
-);
-
-export const toggleAccessKey = form(
-	v.object({
-		keyId: v.pipe(v.string(), v.nonEmpty('Key ID is required')),
-		isActive: v.optional(v.boolean(), false)
-	}),
-	async (data) => {
-		const { locals } = requireAuthContext();
-		await unwrapResponse(
-			locals.api.v1.projects.keys[':keyId'].$patch({
-				param: { keyId: data.keyId },
-				json: { isActive: data.isActive }
-			}),
-			'Failed to toggle access key'
-		);
-
-		return { success: true };
-	}
-);
-
-export const deleteAccessKey = form(
-	v.object({
-		keyId: v.pipe(v.string(), v.nonEmpty('Key ID is required'))
-	}),
-	async (data) => {
-		const { locals } = requireAuthContext();
-		await unwrapResponse(
-			locals.api.v1.projects.keys[':keyId'].$delete({
-				param: { keyId: data.keyId }
-			}),
-			'Failed to delete access key'
-		);
-
-		return { success: true };
-	}
-);
-
 export const leaveOrganization = form(
 	v.object({
 		organizationId: v.pipe(v.string(), v.nonEmpty('Organization ID is required'))
