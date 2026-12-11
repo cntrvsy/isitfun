@@ -11,10 +11,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		redirect(302, `/auth?callbackURL=${encodeURIComponent(url.pathname + url.search)}`);
 	}
 
-	const [projectRes, orgsRes] = await Promise.all([
-		locals.api.v1.projects[':id'].$get({ param: { id: params.id } }),
-		locals.api.v1.orgs.$get()
-	]);
+	const projectRes = await locals.api.v1.projects[':id'].$get({
+		param: { id: params.id }
+	});
 
 	if (!projectRes.ok) {
 		const msg = await readApiError(projectRes, 'Failed to load project');
@@ -22,17 +21,40 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	}
 
 	const projectData = await projectRes.json();
-	const orgsData = orgsRes.ok ? await orgsRes.json() : { organizations: [] };
 
 	return {
 		...projectData,
-		organizations: orgsData.organizations || [],
 		origin: url.origin,
 		user: locals.user
 	};
 };
 
 export const actions: Actions = {
+	deletePin: async ({ request, locals, params }) => {
+		if (!locals.session || !locals.user) {
+			redirect(302, '/auth');
+		}
+
+		const formData = await request.formData();
+		const pinId = String(formData.get('pinId') || '').trim();
+		if (!pinId) {
+			return fail(400, { action: 'deletePin', error: 'Pin ID is required.' });
+		}
+
+		const res = await locals.api.v1.projects[':id'].pins[':pinId'].$delete({
+			param: { id: params.id, pinId }
+		});
+
+		if (!res.ok) {
+			return fail(res.status || 400, {
+				action: 'deletePin',
+				error: await readApiError(res, 'Failed to delete pin')
+			});
+		}
+
+		return { success: true, action: 'deletePin' };
+	},
+
 	toggleAccessMode: async ({ request, locals, params }) => {
 		if (!locals.session || !locals.user) {
 			redirect(302, '/auth');
@@ -74,7 +96,7 @@ export const actions: Actions = {
 		if (rawMaxUses) {
 			const parsed = Number(rawMaxUses);
 			if (!Number.isInteger(parsed) || parsed < 1) {
-				return fail(400, { action: 'createKey', error: 'Max uses must be a positive whole number.' });
+				return fail(400, { action: 'createKey', error: 'Max uses must be a positive integer.' });
 			}
 			maxUses = parsed;
 		}
@@ -173,7 +195,9 @@ export const actions: Actions = {
 
 		const res = await locals.api.v1.projects[':id'].builds[':buildId'].publish.$post({
 			param: { id: params.id, buildId },
-			json: { totalSizeBytes: Number.isFinite(totalSizeBytes) && totalSizeBytes >= 0 ? totalSizeBytes : 0 }
+			json: {
+				totalSizeBytes: Number.isFinite(totalSizeBytes) && totalSizeBytes >= 0 ? totalSizeBytes : 0
+			}
 		});
 
 		if (!res.ok) {
@@ -239,36 +263,6 @@ export const actions: Actions = {
 		return { success: true, action: 'updateProject' };
 	},
 
-	transferProject: async ({ request, locals, params }) => {
-		if (!locals.session || !locals.user) {
-			redirect(302, '/auth');
-		}
-
-		const formData = await request.formData();
-		const targetOrganizationId = String(formData.get('targetOrganizationId') || '').trim();
-
-		if (!targetOrganizationId) {
-			return fail(400, {
-				action: 'transferProject',
-				error: 'Target organization is required.'
-			});
-		}
-
-		const res = await locals.api.v1.projects[':id'].transfer.$post({
-			param: { id: params.id },
-			json: { targetOrganizationId }
-		});
-
-		if (!res.ok) {
-			return fail(res.status || 400, {
-				action: 'transferProject',
-				error: await readApiError(res, 'Failed to transfer project')
-			});
-		}
-
-		return { success: true, action: 'transferProject' };
-	},
-
 	deleteProject: async ({ locals, params }) => {
 		if (!locals.session || !locals.user) {
 			redirect(302, '/auth');
@@ -286,31 +280,5 @@ export const actions: Actions = {
 		}
 
 		redirect(303, '/portal/dashboard');
-	},
-
-	upgradeProject: async ({ locals, params, url }) => {
-		if (!locals.session || !locals.user) {
-			redirect(302, '/auth');
-		}
-
-		const successUrl = `${url.origin}/portal/projects/${params.id}?upgrade_success=true`;
-		const res = await locals.api.v1.billing.checkout.project[':id'].$post({
-			param: { id: params.id },
-			json: { successUrl }
-		});
-
-		if (!res.ok) {
-			return fail(res.status || 400, {
-				action: 'upgradeProject',
-				error: await readApiError(res, 'Failed to start project upgrade')
-			});
-		}
-
-		const json = (await res.json().catch(() => ({}))) as { redirectUrl?: string };
-		if (json.redirectUrl) {
-			return { success: true, action: 'upgradeProject', redirectUrl: json.redirectUrl };
-		}
-
-		return { success: true, action: 'upgradeProject', mockUpgraded: true };
 	}
 };

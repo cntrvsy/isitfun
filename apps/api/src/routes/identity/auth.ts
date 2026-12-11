@@ -3,7 +3,6 @@ import { eq } from 'drizzle-orm';
 import { createD1Client, schema } from '@isitfun/db';
 import type { AppEnv } from '../../types';
 import { getAuth } from '../../lib/auth';
-import { ensurePersonalOrganization } from '../../lib/orgs';
 
 const DEV_PERSONAS = {
 	developer: {
@@ -15,11 +14,6 @@ const DEV_PERSONAS = {
 		email: 'admin@local.isitfun',
 		name: 'Local Admin',
 		role: 'admin' as const
-	},
-	teammate: {
-		email: 'teammate@local.isitfun',
-		name: 'Local Teammate',
-		role: 'game_developer' as const
 	}
 };
 
@@ -68,10 +62,6 @@ authRouter.post('/dev-login', async (c) => {
 			.update(schema.user)
 			.set({ role: target.role, emailVerified: true, name: target.name })
 			.where(eq(schema.user.id, existingUser.id));
-		await ensurePersonalOrganization(db, {
-			id: existingUser.id,
-			name: target.name
-		});
 	}
 
 	const setCookies =

@@ -1,11 +1,10 @@
 import { Hono } from 'hono';
 import { eq, and, sql } from 'drizzle-orm';
 import { createD1Client, schema } from '@isitfun/db';
-import { validateAccessKey } from '@isitfun/shared';
+import { validateAccessKey, signSession, verifySession } from '@isitfun/shared';
 import type { AppEnv } from '../../types';
 import { sessionMiddleware } from '../../middleware/auth';
 import { createR2Response } from '../../lib/r2';
-import { signSession, verifySession } from '../../lib/crypto';
 import { getDemoPingPongHtml } from '../../lib/demo-game';
 
 export const playRouter = new Hono<AppEnv>();
@@ -13,6 +12,9 @@ playRouter.use('*', sessionMiddleware);
 
 const sessionCookieName = (id: string) => `play_session_${id}`;
 const keyCookieName = (id: string) => `play_key_${id}`;
+
+const WEBGL_PRESERVE_BUFFER_PATCH =
+	"<script>(function(){try{var p=HTMLCanvasElement.prototype,o=p.getContext;p.getContext=function(t,a){if(t==='webgl'||t==='experimental-webgl'||t==='webgl2'){a=Object.assign({},a,{preserveDrawingBuffer:true});}return o.call(this,t,a);};}catch(e){}})();</script>";
 
 function parseRange(header: string | undefined): { offset: number; length?: number } | undefined {
 	if (!header || !header.startsWith('bytes=')) return undefined;
@@ -28,18 +30,22 @@ export function injectPlayOverlay(
 	htmlText: string,
 	projectId: string,
 	sessionToken?: string,
-	tier: string = 'free'
+	buildId?: string,
+	buildVersion?: string
 ): string {
 	let injected = htmlText;
+	const headInjection = `<base href="/play/${projectId}/">${WEBGL_PRESERVE_BUFFER_PATCH}`;
 
 	if (/<head[\s>]/i.test(injected)) {
-		injected = injected.replace(/(<head[^>]*>)/i, `$1<base href="/play/${projectId}/">`);
+		injected = injected.replace(/(<head[^>]*>)/i, `$1${headInjection}`);
 	} else {
-		injected = `<base href="/play/${projectId}/">` + injected;
+		injected = headInjection + injected;
 	}
 
 	const tokenAttr = sessionToken ? ` data-session-token="${sessionToken}"` : '';
-	const widgetScript = `<script src="/assets/overlay-widget.js" data-project="${projectId}"${tokenAttr} data-tier="${tier}"></script>`;
+	const buildAttr = buildId ? ` data-build-id="${buildId}"` : '';
+	const versionAttr = buildVersion ? ` data-build-version="${buildVersion}"` : '';
+	const widgetScript = `<script src="/assets/overlay-widget.js" data-project="${projectId}"${tokenAttr}${buildAttr}${versionAttr}></script>`;
 
 	if (/<\/body>/i.test(injected)) {
 		injected = injected.replace(/(<\/body>)/i, `${widgetScript}$1`);
@@ -60,7 +66,7 @@ playRouter.get('/demo', async (c) => {
 	}
 	const sessionToken = await signSession('demo', secret);
 
-	const injectedText = injectPlayOverlay(htmlText, 'demo', sessionToken, 'free');
+	const injectedText = injectPlayOverlay(htmlText, 'demo', sessionToken, 'demo-v1', 'v1.0.0');
 
 	const res = c.html(injectedText);
 	res.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
@@ -78,31 +84,33 @@ playRouter.get('/:projectId/:file{.*}?', async (c) => {
 	const rawFile = c.req.param('file') || '';
 	let filePath = rawFile;
 
-	// Normalize empty or trailing slash pathways to index.html
 	if (filePath === '' || filePath.endsWith('/')) {
 		filePath = filePath ? `${filePath}index.html` : 'index.html';
 	}
 
-	// 1. Trailing slash redirect for base game route: /play/:projectId -> /play/:projectId/
+	// Trailing slash redirect for base game route: /play/:projectId -> /play/:projectId/
 	const rawUrl = new URL(c.req.url);
 	if (!rawFile && !rawUrl.pathname.endsWith('/')) {
 		return c.redirect(`/play/${projectId}/${rawUrl.search}`);
 	}
 
-	// Handle built-in interactive demo
+	const isDev = c.env.ENVIRONMENT === 'development' || c.env.ENVIRONMENT === 'test';
+	const secret = c.env.BETTER_AUTH_SECRET || (isDev ? 'dev-secret' : '');
+	if (!secret) {
+		return c.json({ error: 'Server misconfiguration: missing BETTER_AUTH_SECRET' }, 500);
+	}
+
+	// Built-in interactive demo (including user workspace demo_*)
 	if (projectId === 'demo' || projectId.startsWith('demo_')) {
 		if (filePath === 'index.html') {
 			const htmlText = getDemoPingPongHtml(projectId);
-			const secret = c.env.BETTER_AUTH_SECRET || 'dev-secret';
 			const sessionToken = await signSession(projectId, secret);
-
-			let injectedText = htmlText;
-			if (injectedText.includes('<head>')) {
-				injectedText = injectedText.replace('<head>', `<head><base href="/play/${projectId}/">`);
-			}
-			injectedText = injectedText.replace(
-				'</body>',
-				`<script src="/assets/overlay-widget.js" data-project="${projectId}" data-session-token="${sessionToken}" data-tier="free"></script></body>`
+			const injectedText = injectPlayOverlay(
+				htmlText,
+				projectId,
+				sessionToken,
+				'demo-v1',
+				'v1.0.0'
 			);
 
 			const res = c.html(injectedText);
@@ -121,21 +129,23 @@ playRouter.get('/:projectId/:file{.*}?', async (c) => {
 	const ifNoneMatch = c.req.header('if-none-match');
 	const cookieHeader = c.req.header('cookie') || '';
 
-	// Parse cookies
 	const cookies: Record<string, string> = {};
 	cookieHeader.split(';').forEach((pair) => {
-		const [k, v] = pair.trim().split('=');
-		if (k && v) cookies[k] = decodeURIComponent(v);
+		const idx = pair.indexOf('=');
+		if (idx <= 0) return;
+		const k = pair.slice(0, idx).trim();
+		const v = pair.slice(idx + 1).trim();
+		if (k && v) {
+			try {
+				cookies[k] = decodeURIComponent(v);
+			} catch {
+				cookies[k] = v;
+			}
+		}
 	});
 
-	const isDev = c.env.ENVIRONMENT === 'development' || c.env.ENVIRONMENT === 'test';
-	const secret = c.env.BETTER_AUTH_SECRET || (isDev ? 'dev-secret' : '');
-	if (!secret) {
-		return c.json({ error: 'Server misconfiguration: missing BETTER_AUTH_SECRET' }, 500);
-	}
 	const db = createD1Client(c.env.DB);
 
-	// Find active build for versioned asset serving
 	const activeBuild = await db
 		.select()
 		.from(schema.gameBuilds)
@@ -161,7 +171,6 @@ playRouter.get('/:projectId/:file{.*}?', async (c) => {
 				: await bucket.get(r2Key);
 
 			if (!object) {
-				// Fallback to legacy unversioned path if active build doesn't have it
 				const fallbackKey = `games/${projectId}/assets/${filePath}`;
 				const fallbackObject = parsedRange
 					? await bucket.get(fallbackKey, { range: parsedRange })
@@ -175,7 +184,6 @@ playRouter.get('/:projectId/:file{.*}?', async (c) => {
 		}
 	}
 
-	// For index.html or unverified sessions, perform database checks
 	const project = await db
 		.select()
 		.from(schema.projects)
@@ -203,30 +211,12 @@ playRouter.get('/:projectId/:file{.*}?', async (c) => {
 
 	let setKeyCookieHeader: string | null = null;
 
-	// Reload resilience: If player already has a valid session token, allow reload without re-checking maxUses
 	const activeSessionCookie = cookies[sessionCookieName(projectId)];
 	const hasVerifiedSession =
 		activeSessionCookie && (await verifySession(activeSessionCookie, projectId, secret));
 
 	const user = c.get('user');
-	let isAuthorizedDeveloper = false;
-	if (user) {
-		if (user.role === 'admin' || project.userId === user.id) {
-			isAuthorizedDeveloper = true;
-		} else if (project.organizationId) {
-			const membership = await db
-				.select()
-				.from(schema.organizationMemberships)
-				.where(
-					and(
-						eq(schema.organizationMemberships.organizationId, project.organizationId),
-						eq(schema.organizationMemberships.userId, user.id)
-					)
-				)
-				.get();
-			if (membership) isAuthorizedDeveloper = true;
-		}
-	}
+	const isAuthorizedDeveloper = Boolean(user && (user.role === 'admin' || project.userId === user.id));
 
 	if (!hasVerifiedSession && !isAuthorizedDeveloper) {
 		if (keys.length > 0) {
@@ -252,7 +242,6 @@ playRouter.get('/:projectId/:file{.*}?', async (c) => {
 		}
 	}
 
-	// Fetch asset from Cloudflare R2
 	const bucket = c.env.GAMES_BUCKET;
 	if (!bucket) {
 		return c.json({ error: 'GAMES_BUCKET binding missing' }, 500);
@@ -265,7 +254,6 @@ playRouter.get('/:projectId/:file{.*}?', async (c) => {
 		: await bucket.get(r2Key);
 
 	if (!object) {
-		// Fallback to legacy unversioned path
 		r2Key = `games/${projectId}/assets/${filePath}`;
 		object = parsedRange
 			? await bucket.get(r2Key, { range: parsedRange })
@@ -279,9 +267,14 @@ playRouter.get('/:projectId/:file{.*}?', async (c) => {
 	if (isIndexHtml) {
 		const sessionToken = await signSession(projectId, secret);
 		const htmlText = await object.text();
-		const tier = project.tier || 'free';
 
-		const injectedText = injectPlayOverlay(htmlText, projectId, sessionToken, tier);
+		const injectedText = injectPlayOverlay(
+			htmlText,
+			projectId,
+			sessionToken,
+			activeBuild?.id,
+			activeBuild?.versionString
+		);
 
 		const res = c.html(injectedText);
 		res.headers.set('Cross-Origin-Opener-Policy', 'same-origin');

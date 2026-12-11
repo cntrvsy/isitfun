@@ -53,15 +53,15 @@
 		try {
 			const res = await fetch(`/v1/projects/${projectId}/sessions/${sessionId}`);
 			if (!res.ok) {
-				const err = (await res.json().catch(() => ({}))) as { message?: string };
-				throw new Error(err.message || `Failed to fetch telemetry logs (HTTP ${res.status})`);
+				const err = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+				throw new Error(err.error || err.message || `Failed to fetch logs (HTTP ${res.status})`);
 			}
 			const json = (await res.json()) as { logs?: LogEvent[]; session?: SessionMetadata };
 			logs = json.logs || [];
 			sessionData = json.session || null;
 		} catch (err: unknown) {
 			fetchError =
-				err instanceof Error ? err.message : 'Error retrieving telemetry from edge storage';
+				err instanceof Error ? err.message : 'Error retrieving session logs from R2 storage';
 		} finally {
 			isLoading = false;
 		}
@@ -121,78 +121,64 @@
 
 {#snippet logEntry(log: LogEvent)}
 	{#if log.event === 'console.error' || log.event === 'error' || log.event === 'unhandledrejection'}
-		<div class="rounded-xl border border-rose-500/30 bg-rose-950/40 p-4 text-rose-300 shadow-xs">
-			<div class="flex items-center justify-between pb-2">
-				<span
-					class="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-rose-400"
-				>
-					<span class="h-2 w-2 rounded-full bg-rose-500"></span>
+		<div class="rounded-lg border border-rose-500/30 bg-rose-950/30 p-3.5 text-rose-300">
+			<div class="flex items-center justify-between pb-1.5">
+				<span class="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-rose-400">
+					<span class="h-1.5 w-1.5 rounded-full bg-rose-400"></span>
 					{log.event.toUpperCase()}
 				</span>
-				<span class="font-mono text-[10px] text-slate-400">{formatTimestamp(log.timestamp)}</span>
+				<span class="font-mono text-[10px] text-zinc-500">{formatTimestamp(log.timestamp)}</span>
 			</div>
 			<div class="font-mono text-xs leading-relaxed whitespace-pre-wrap text-rose-200">
 				{log.data?.message || log.data?.reason || JSON.stringify(log.data)}
 			</div>
 			{#if log.data?.stack}
-				<details class="mt-3">
-					<summary
-						class="cursor-pointer font-sans text-[11px] font-semibold text-rose-400 hover:underline"
-					>
+				<details class="mt-2.5">
+					<summary class="cursor-pointer font-sans text-[11px] font-semibold text-rose-400 hover:underline">
 						View Stack Trace
 					</summary>
-					<pre
-						class="mt-2 overflow-x-auto rounded-lg bg-slate-950 p-3 text-[10px] text-slate-400">{log
-							.data.stack}</pre>
+					<pre class="mt-2 overflow-x-auto rounded bg-zinc-950 p-3 text-[10px] text-zinc-400">{log.data.stack}</pre>
 				</details>
 			{/if}
 		</div>
 	{:else if log.event === 'console.warn'}
-		<div class="rounded-xl border border-amber-500/20 bg-amber-950/20 p-3 text-amber-300">
+		<div class="rounded-lg border border-amber-500/25 bg-amber-950/20 p-3 text-amber-300">
 			<div class="flex items-center justify-between">
-				<span
-					class="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-amber-400"
-				>
-					<span class="h-2 w-2 rounded-full bg-amber-500"></span>
+				<span class="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-amber-400">
+					<span class="h-1.5 w-1.5 rounded-full bg-amber-400"></span>
 					WARN
 				</span>
-				<span class="font-mono text-[10px] text-slate-400">{formatTimestamp(log.timestamp)}</span>
+				<span class="font-mono text-[10px] text-zinc-500">{formatTimestamp(log.timestamp)}</span>
 			</div>
-			<p class="mt-1 font-mono text-xs text-slate-200">
+			<p class="mt-1 font-mono text-xs text-zinc-200">
 				{log.data?.message || JSON.stringify(log.data)}
 			</p>
 		</div>
 	{:else if log.event === 'feedback'}
-		<div class="rounded-xl border border-purple-500/30 bg-purple-950/30 p-4 text-purple-200">
+		<div class="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3.5 text-emerald-200">
 			<div class="flex items-center justify-between">
-				<span
-					class="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-purple-300"
-				>
-					<span class="h-2 w-2 rounded-full bg-purple-400"></span>
-					PLAYTESTER FEEDBACK
+				<span class="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-emerald-400">
+					<span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
+					PLAYTEST VERDICT
 				</span>
-				<span class="font-mono text-[10px] text-slate-400">{formatTimestamp(log.timestamp)}</span>
+				<span class="font-mono text-[10px] text-zinc-500">{formatTimestamp(log.timestamp)}</span>
 			</div>
-			<div class="mt-2 flex items-center gap-2">
-				<span
-					class="rounded-md bg-purple-900/60 px-2 py-0.5 font-mono text-xs font-bold text-purple-200 uppercase"
-				>
-					Rating: {log.data?.sentiment || 'Neutral'}
+			<div class="mt-2">
+				<span class="rounded border border-emerald-500/30 bg-zinc-950 px-2 py-0.5 font-mono text-xs font-bold text-emerald-300 uppercase">
+					{log.data?.sentiment || 'Neutral'}
 				</span>
 			</div>
 			{#if log.data?.comment}
-				<p class="mt-2 rounded-lg bg-slate-950/60 p-3 font-sans text-xs text-slate-300 italic">
+				<p class="mt-2 rounded bg-zinc-950/80 p-2.5 font-sans text-xs text-zinc-300 italic">
 					"{log.data.comment}"
 				</p>
 			{/if}
 		</div>
 	{:else}
-		<div
-			class="flex items-start gap-3 rounded-lg border border-slate-800/60 bg-slate-900/40 p-2.5 font-mono text-xs text-slate-300 hover:bg-slate-900"
-		>
-			<span class="text-slate-500">[{formatTimestamp(log.timestamp)}]</span>
-			<span class="font-bold text-blue-400">{log.event}:</span>
-			<span class="flex-1 whitespace-pre-wrap text-slate-200"
+		<div class="flex items-start gap-3 rounded-lg border border-zinc-800/80 bg-zinc-900/50 p-2.5 font-mono text-xs text-zinc-300">
+			<span class="text-zinc-500">[{formatTimestamp(log.timestamp)}]</span>
+			<span class="font-bold text-sky-400">{log.event}:</span>
+			<span class="flex-1 whitespace-pre-wrap text-zinc-200"
 				>{log.data?.message || JSON.stringify(log.data)}</span
 			>
 		</div>
@@ -200,47 +186,34 @@
 {/snippet}
 
 {#if isOpen}
-	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
-	>
-		<div
-			class="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
-		>
-			<!-- Header -->
-			<div class="flex items-center justify-between border-b border-slate-100 p-6">
+	<div class="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/80 p-4 backdrop-blur-sm">
+		<div class="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl">
+			<div class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/70 px-6 py-4">
 				<div>
 					<div class="flex items-center gap-3">
-						<h3 class="text-lg font-bold tracking-tight text-slate-900">Session Inspector</h3>
-						<span
-							class="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs text-slate-600"
-						>
-							ID: {sessionId.slice(0, 12)}
+						<h3 class="text-base font-bold tracking-tight text-zinc-100">Session Console Inspector</h3>
+						<span class="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-xs text-zinc-400">
+							{sessionId.slice(0, 12)}
 						</span>
 					</div>
 					{#if sessionData}
-						<div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+						<div class="mt-2 flex flex-wrap items-center gap-2 font-mono text-xs">
 							{#if sessionData.avgFps}
-								<span
-									class="inline-flex items-center gap-1 rounded bg-purple-50 px-2 py-0.5 font-semibold text-purple-700"
-								>
-									<Activity class="h-3 w-3" />
-									{sessionData.avgFps} FPS
+								<span class="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+									<Activity class="h-3 w-3" /> {sessionData.avgFps} FPS
 								</span>
 							{/if}
 							{#if sessionData.sentiment}
-								<span
-									class="rounded bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700 uppercase"
-								>
+								<span class="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-amber-300 uppercase">
 									{sessionData.sentiment}
 								</span>
 							{/if}
 							{#if sessionData.gpuRenderer}
 								<span
-									class="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-0.5 text-slate-600"
+									class="inline-flex items-center gap-1 rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-zinc-400"
 									title={sessionData.gpuRenderer}
 								>
-									<Monitor class="h-3 w-3" />
-									{sessionData.gpuRenderer.slice(0, 24)}...
+									<Monitor class="h-3 w-3" /> {sessionData.gpuRenderer.slice(0, 28)}
 								</span>
 							{/if}
 						</div>
@@ -248,90 +221,85 @@
 				</div>
 
 				<button
+					type="button"
 					onclick={onClose}
-					class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+					class="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
 					aria-label="Close inspector"
 				>
 					<X class="h-4 w-4" />
 				</button>
 			</div>
 
-			<!-- Filter Ribbon -->
-			<div
-				class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 bg-slate-50/60 p-4"
-			>
-				<div class="flex items-center gap-1.5">
+			<div class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-900/90 px-6 py-3">
+				<div class="flex flex-wrap items-center gap-1.5">
 					<button
+						type="button"
 						onclick={() => (selectedFilter = 'all')}
-						class="rounded-lg px-3 py-1 text-xs font-semibold transition-all {selectedFilter ===
-						'all'
-							? 'bg-slate-900 text-white'
-							: 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}"
+						class="rounded-lg px-3 py-1 font-mono text-xs font-semibold transition-colors {selectedFilter === 'all'
+							? 'bg-amber-400 text-zinc-950'
+							: 'border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'}"
 					>
-						All Logs ({logs.length})
+						All ({logs.length})
 					</button>
 					<button
+						type="button"
 						onclick={() => (selectedFilter = 'error')}
-						class="rounded-lg px-3 py-1 text-xs font-semibold transition-all {selectedFilter ===
-						'error'
-							? 'bg-rose-600 text-white'
-							: 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}"
+						class="rounded-lg px-3 py-1 font-mono text-xs font-semibold transition-colors {selectedFilter === 'error'
+							? 'bg-rose-500 text-white'
+							: 'border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'}"
 					>
 						Errors
 					</button>
 					<button
+						type="button"
 						onclick={() => (selectedFilter = 'warn')}
-						class="rounded-lg px-3 py-1 text-xs font-semibold transition-all {selectedFilter ===
-						'warn'
-							? 'bg-amber-600 text-white'
-							: 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}"
+						class="rounded-lg px-3 py-1 font-mono text-xs font-semibold transition-colors {selectedFilter === 'warn'
+							? 'bg-amber-500 text-zinc-950'
+							: 'border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'}"
 					>
 						Warnings
 					</button>
 					<button
+						type="button"
 						onclick={() => (selectedFilter = 'log')}
-						class="rounded-lg px-3 py-1 text-xs font-semibold transition-all {selectedFilter ===
-						'log'
-							? 'bg-blue-600 text-white'
-							: 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}"
+						class="rounded-lg px-3 py-1 font-mono text-xs font-semibold transition-colors {selectedFilter === 'log'
+							? 'bg-sky-500 text-zinc-950'
+							: 'border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'}"
 					>
-						Console Logs
+						Logs
 					</button>
 					<button
+						type="button"
 						onclick={() => (selectedFilter = 'feedback')}
-						class="rounded-lg px-3 py-1 text-xs font-semibold transition-all {selectedFilter ===
-						'feedback'
-							? 'bg-purple-600 text-white'
-							: 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}"
+						class="rounded-lg px-3 py-1 font-mono text-xs font-semibold transition-colors {selectedFilter === 'feedback'
+							? 'bg-emerald-500 text-zinc-950'
+							: 'border border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200'}"
 					>
-						Feedback
+						Verdict
 					</button>
 				</div>
 
 				<input
 					type="text"
 					bind:value={searchQuery}
-					placeholder="Search telemetry events..."
-					class="w-64 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 placeholder-slate-400 focus:border-purple-600 focus:outline-none"
+					placeholder="Filter events..."
+					class="w-64 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-100 placeholder-zinc-600 focus:border-amber-400 focus:ring-0 focus:outline-none"
 				/>
 			</div>
 
-			<!-- Terminal Logs Container -->
-			<div class="flex-1 overflow-y-auto bg-slate-950 p-5 font-mono text-xs">
+			<div class="flex-1 overflow-y-auto bg-zinc-950 p-5 font-mono text-xs">
 				{#if isLoading}
-					<div class="flex h-48 flex-col items-center justify-center space-y-2 text-slate-400">
-						<Terminal class="h-6 w-6 animate-pulse text-purple-400" />
+					<div class="flex h-48 flex-col items-center justify-center space-y-2 text-zinc-500">
+						<Terminal class="h-6 w-6 animate-pulse text-amber-400" />
 						<p class="font-sans text-xs">Loading session telemetry from R2...</p>
 					</div>
 				{:else if fetchError}
-					<div
-						class="rounded-xl border border-rose-500/30 bg-rose-500/10 p-6 text-center text-rose-400"
-					>
+					<div class="rounded-xl border border-rose-500/30 bg-rose-500/10 p-6 text-center text-rose-300">
 						<p class="font-sans font-bold">Failed to load session details</p>
 						<p class="mt-1 text-xs opacity-80">{fetchError}</p>
 					</div>
 				{:else if filteredLogs.length === 0}
-					<div class="flex h-48 flex-col items-center justify-center text-slate-500">
+					<div class="flex h-48 flex-col items-center justify-center text-zinc-500">
 						<p class="font-sans text-xs">No console events match your current filter.</p>
 					</div>
 				{:else}
@@ -343,14 +311,12 @@
 				{/if}
 			</div>
 
-			<!-- Modal Footer -->
-			<div
-				class="flex items-center justify-between border-t border-slate-100 p-4 text-xs text-slate-500"
-			>
+			<div class="flex items-center justify-between border-t border-zinc-800 bg-zinc-950/70 px-6 py-3 font-mono text-xs text-zinc-500">
 				<span>Showing {filteredLogs.length} events</span>
 				<button
+					type="button"
 					onclick={onClose}
-					class="rounded-lg border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+					class="rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-1.5 font-sans text-xs font-semibold text-zinc-200 hover:border-zinc-600"
 				>
 					Close
 				</button>

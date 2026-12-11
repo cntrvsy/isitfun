@@ -1,12 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { validateAccessKey, getMaxUsesCapForTier } from '@isitfun/shared';
+import { validateAccessKey, BETA_LIMITS } from '@isitfun/shared';
 
 describe('Access Keys & Protection Logic', () => {
-	it('returns correct max uses cap for each tier', () => {
-		expect(getMaxUsesCapForTier('free')).toBe(20);
-		expect(getMaxUsesCapForTier('pro')).toBe(100);
-		expect(getMaxUsesCapForTier('team')).toBe(1000);
-		expect(getMaxUsesCapForTier('unknown')).toBe(20);
+	it('defines consistent Free Public Beta limits', () => {
+		expect(BETA_LIMITS.maxUploadMb).toBe(250);
+		expect(BETA_LIMITS.maxKeyUsesDefault).toBe(100);
+		expect(BETA_LIMITS.retentionDays).toBe(30);
 	});
 
 	it('validates active key within capacity', () => {

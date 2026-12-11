@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { authClient } from '#lib/auth-client.js';
-	import { AlertCircle, Users, ArrowLeft, Loader2, Terminal, Shield, UserCheck } from '@lucide/svelte';
+	import { AlertCircle, ArrowLeft, Loader2, Terminal, Shield, UserCheck } from '@lucide/svelte';
 
 	let { data, form } = $props();
 
@@ -27,71 +27,60 @@
 </script>
 
 <svelte:head>
-	<title>Sign In | IsItFun</title>
+	<title>Sign In | IsItFun Lab</title>
 	<meta
 		name="description"
-		content="Sign in to your IsItFun playtesting and game developer account."
+		content="Sign in to the IsItFun Playtest Lab to upload WebGL builds and review timestamped playtest pins."
 	/>
 </svelte:head>
 
 <div class="flex min-h-[85vh] flex-col items-center justify-center p-6">
-	<div class="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-		<!-- Top Accent Bar -->
-		<div class="h-1.5 bg-linear-to-r from-purple-600 via-indigo-600 to-blue-600"></div>
+	<div class="w-full max-w-md overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/90 shadow-2xl">
+		<div class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/70 px-6 py-3">
+			<span class="font-mono text-[11px] font-bold tracking-wider text-zinc-400 uppercase"
+				>ISITFUN // AUTH</span
+			>
+			<span class="inline-flex items-center gap-1.5 font-mono text-[10px] text-emerald-400">
+				<span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span> FREE BETA
+			</span>
+		</div>
 
 		<div class="space-y-6 px-6 py-8 sm:px-8">
-			<!-- Branding -->
 			<div class="space-y-2 text-center">
 				<div
-					class="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-slate-900 text-lg text-white shadow-xs"
+					class="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 font-mono text-sm font-black text-amber-400"
 				>
-					🎮
+					LAB
 				</div>
-				<h1 class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">IsItFun</h1>
-				<p class="text-xs text-slate-500">
-					Playtest builds. Inspect telemetry. Build better games.
+				<h1 class="text-2xl font-extrabold tracking-tight text-zinc-100">Enter Playtest Lab</h1>
+				<p class="text-xs text-zinc-400">
+					Drop WebGL builds. Capture F8 screenshot pins. Diff versions.
 				</p>
 			</div>
 
-			{#if data.hasPendingInvite}
-				<div
-					class="flex items-start gap-3 rounded-xl border border-purple-200 bg-purple-50/70 p-4 text-xs text-purple-900"
-				>
-					<Users class="mt-0.5 h-4 w-4 shrink-0 text-purple-600" />
-					<div>
-						<p class="font-bold">Team Invitation Detected</p>
-						<p class="mt-0.5 leading-relaxed text-purple-700">
-							Sign in with the Google or GitHub account matching your invited email address to join
-							the workspace.
-						</p>
-					</div>
-				</div>
-			{/if}
-
 			{#if displayError}
 				<div
-					class="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800"
+					class="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-medium text-rose-300"
 				>
-					<AlertCircle class="h-4 w-4 shrink-0 text-rose-600" />
+					<AlertCircle class="h-4 w-4 shrink-0 text-rose-400" />
 					<span>{displayError}</span>
 				</div>
 			{/if}
 
-			<!-- Primary OAuth Sign-In -->
 			<div class="space-y-3">
 				<button
 					type="button"
 					onclick={() => handleSocialSignIn('github')}
 					disabled={socialLoading !== null}
-					class="flex w-full items-center justify-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xs transition-all hover:bg-slate-800 active:scale-[0.99] disabled:opacity-50"
+					class="flex w-full items-center justify-center gap-2.5 rounded-lg bg-zinc-100 px-4 py-3 text-xs font-bold text-zinc-950 transition-colors hover:bg-white disabled:opacity-50"
 				>
 					{#if socialLoading === 'github'}
 						<Loader2 class="h-4 w-4 animate-spin" />
 					{:else}
 						<svg
 							xmlns="http://www.w3.org/2000/svg"
-							width="18"
-							height="18"
+							width="17"
+							height="17"
 							viewBox="0 0 24 24"
 							fill="currentColor"
 						>
@@ -107,12 +96,12 @@
 					type="button"
 					onclick={() => handleSocialSignIn('google')}
 					disabled={socialLoading !== null}
-					class="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-semibold text-slate-700 shadow-xs transition-all hover:bg-slate-50 active:scale-[0.99] disabled:opacity-50"
+					class="flex w-full items-center justify-center gap-2.5 rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-zinc-900 disabled:opacity-50"
 				>
 					{#if socialLoading === 'google'}
-						<Loader2 class="h-4 w-4 animate-spin text-slate-500" />
+						<Loader2 class="h-4 w-4 animate-spin text-zinc-400" />
 					{:else}
-						<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 48 48">
+						<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 48 48">
 							<path
 								fill="#FFC107"
 								d="M43.611,20.083H42V20H24v8h11.303c-1.649,4.657-6.08,8-11.303,8c-6.627,0-12-5.373-12-12c0-6.627,5.373-12,12-12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C12.955,4,4,12.955,4,24s8.955,20,20,20s20-8.955,20-20C44,22.659,43.862,21.35,43.611,20.083z"
@@ -136,14 +125,14 @@
 			</div>
 
 			{#if import.meta.env.DEV && data.isDev}
-				<div class="border-t border-dashed border-slate-200 pt-5">
+				<div class="border-t border-dashed border-zinc-800 pt-5">
 					<div class="mb-3 flex items-center justify-between">
 						<span
-							class="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-amber-700 uppercase"
+							class="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold tracking-wider text-amber-400 uppercase"
 						>
 							<Terminal class="h-3.5 w-3.5" /> Local Dev Quick Sign-In
 						</span>
-						<span class="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800">
+						<span class="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
 							DEV ONLY
 						</span>
 					</div>
@@ -170,17 +159,17 @@
 							name="persona"
 							value="developer"
 							disabled={socialLoading !== null || devLoading !== null}
-							class="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs transition-all hover:border-purple-300 hover:bg-purple-50/60 disabled:opacity-50"
+							class="flex w-full items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-left text-xs transition-colors hover:border-amber-500/50 disabled:opacity-50"
 						>
-							<span class="flex items-center gap-2 font-semibold text-slate-900">
+							<span class="flex items-center gap-2 font-semibold text-zinc-100">
 								{#if devLoading === 'developer'}
-									<Loader2 class="h-3.5 w-3.5 animate-spin text-purple-600" />
+									<Loader2 class="h-3.5 w-3.5 animate-spin text-amber-400" />
 								{:else}
-									<UserCheck class="h-3.5 w-3.5 text-purple-600" />
+									<UserCheck class="h-3.5 w-3.5 text-amber-400" />
 								{/if}
 								Developer
 							</span>
-							<span class="font-mono text-[11px] text-slate-500">dev@local.isitfun</span>
+							<span class="font-mono text-[11px] text-zinc-500">dev@local.isitfun</span>
 						</button>
 
 						<button
@@ -188,63 +177,41 @@
 							name="persona"
 							value="admin"
 							disabled={socialLoading !== null || devLoading !== null}
-							class="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs transition-all hover:border-purple-300 hover:bg-purple-50/60 disabled:opacity-50"
+							class="flex w-full items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-left text-xs transition-colors hover:border-amber-500/50 disabled:opacity-50"
 						>
-							<span class="flex items-center gap-2 font-semibold text-slate-900">
+							<span class="flex items-center gap-2 font-semibold text-zinc-100">
 								{#if devLoading === 'admin'}
-									<Loader2 class="h-3.5 w-3.5 animate-spin text-indigo-600" />
+									<Loader2 class="h-3.5 w-3.5 animate-spin text-emerald-400" />
 								{:else}
-									<Shield class="h-3.5 w-3.5 text-indigo-600" />
+									<Shield class="h-3.5 w-3.5 text-emerald-400" />
 								{/if}
 								Admin
 							</span>
-							<span class="font-mono text-[11px] text-slate-500">admin@local.isitfun</span>
-						</button>
-
-						<button
-							type="submit"
-							name="persona"
-							value="teammate"
-							disabled={socialLoading !== null || devLoading !== null}
-							class="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-xs transition-all hover:border-purple-300 hover:bg-purple-50/60 disabled:opacity-50"
-						>
-							<span class="flex items-center gap-2 font-semibold text-slate-900">
-								{#if devLoading === 'teammate'}
-									<Loader2 class="h-3.5 w-3.5 animate-spin text-emerald-600" />
-								{:else}
-									<Users class="h-3.5 w-3.5 text-emerald-600" />
-								{/if}
-								Teammate
-							</span>
-							<span class="font-mono text-[11px] text-slate-500">teammate@local.isitfun</span>
+							<span class="font-mono text-[11px] text-zinc-500">admin@local.isitfun</span>
 						</button>
 					</form>
 				</div>
 			{/if}
 
-			<p class="px-2 text-center text-[11px] leading-relaxed text-slate-500">
-				By continuing, you agree to our
+			<p class="px-2 text-center text-[11px] leading-relaxed text-zinc-500">
+				By signing in, you agree to our
 				<a
 					href={resolve('/(website)/terms')}
-					class="font-semibold text-purple-700 hover:underline">Terms of Service</a
+					class="font-semibold text-zinc-300 hover:text-amber-400">Terms</a
 				>
 				and
 				<a
 					href={resolve('/(website)/privacy')}
-					class="font-semibold text-purple-700 hover:underline">Privacy Policy</a
+					class="font-semibold text-zinc-300 hover:text-amber-400">Privacy Policy</a
 				>.
 			</p>
-		</div>
-
-		<div class="border-t border-slate-100 bg-slate-50/70 py-3 text-center">
-			<p class="text-[11px] font-medium text-slate-400">Protected by Better Auth OAuth 2.0</p>
 		</div>
 	</div>
 
 	<div class="mt-6">
 		<a
 			href={resolve('/(website)')}
-			class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800"
+			class="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-200"
 		>
 			<ArrowLeft class="h-3.5 w-3.5" /> Back to IsItFun
 		</a>

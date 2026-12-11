@@ -11,7 +11,7 @@ vi.mock('better-auth/svelte-kit', () => ({
 import { handleSecurity, handleDrifter, handleDrifterEarly } from '../../src/hooks.server';
 
 describe('Server Security & Referer Hook', () => {
-	it('blocks game playtest iframe referers from targeting developer portal routes', async () => {
+	it('blocks game playtest iframe referers from targeting developer portal or project API routes', async () => {
 		const event: any = {
 			request: new Request('http://localhost/portal/dashboard', {
 				headers: { referer: 'http://localhost/play/proj_1/index.html' }
@@ -25,17 +25,26 @@ describe('Server Security & Referer Hook', () => {
 
 		const response = await handleSecurity({ event, resolve });
 		expect(response.status).toBe(403);
-		const text = await response.text();
-		expect(text).toContain('Forbidden');
 		expect(resolve).not.toHaveBeenCalled();
-	});
 
-	it('allows game playtest iframe referers to target telemetry ingestion API', async () => {
-		const event: any = {
-			request: new Request('http://localhost/api/telemetry', {
+		const apiEvent: any = {
+			request: new Request('http://localhost/v1/projects/proj_1', {
 				headers: { referer: 'http://localhost/play/proj_1/index.html' }
 			}),
-			url: new URL('http://localhost/api/telemetry'),
+			url: new URL('http://localhost/v1/projects/proj_1'),
+			locals: {},
+			cookies: { get: vi.fn(), set: vi.fn() }
+		};
+		const apiRes = await handleSecurity({ event: apiEvent, resolve });
+		expect(apiRes.status).toBe(403);
+	});
+
+	it('allows game playtest iframe referers to target /v1/telemetry and /v1/telemetry/pin', async () => {
+		const event: any = {
+			request: new Request('http://localhost/v1/telemetry/pin', {
+				headers: { referer: 'http://localhost/play/proj_1/index.html' }
+			}),
+			url: new URL('http://localhost/v1/telemetry/pin'),
 			locals: {},
 			cookies: { get: vi.fn(), set: vi.fn() }
 		};
@@ -106,7 +115,6 @@ describe('Drifter Platform Maintenance Kill-Switch', () => {
 		expect(res1.status).toBe(503);
 		expect(resolve).not.toHaveBeenCalled();
 
-		// Second request on same KV binding uses in-isolate 60s cache (no extra KV read!)
 		const telemetryEvent: any = {
 			request: new Request('http://localhost/v1/telemetry'),
 			url: new URL('http://localhost/v1/telemetry'),

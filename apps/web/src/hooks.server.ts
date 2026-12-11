@@ -56,25 +56,13 @@ export const handleDrifterEarly: Handle = async ({ event, resolve }) => {
 	return resolve(event);
 };
 
-// 1. Service Binding Gateway: transparently reverse-proxy /v1/*, /play/*, and legacy endpoints to Hono worker
+// 1. Service Binding Gateway: transparently reverse-proxy /v1/* and /play/* to Hono worker
 export const handleGateway: Handle = async ({ event, resolve }) => {
 	const pathname = event.url.pathname;
 
-	// Support /v1/*, /play/*, and legacy /api endpoints routing to the API worker
-	if (pathname.startsWith('/v1') || pathname.startsWith('/play') || pathname.startsWith('/api')) {
+	if (pathname.startsWith('/v1') || pathname.startsWith('/play')) {
 		const apiBinding = event.platform?.env?.API;
-
-		// Map legacy /api paths to /v1
-		let targetPath = pathname;
-		if (targetPath.startsWith('/api/games')) {
-			targetPath = targetPath.replace('/api/games', '/v1/projects');
-		} else if (targetPath.startsWith('/api/auth')) {
-			targetPath = targetPath.replace('/api/auth', '/v1/auth');
-		} else if (targetPath.startsWith('/api/telemetry')) {
-			targetPath = targetPath.replace('/api/telemetry', '/v1/telemetry');
-		} else if (targetPath.startsWith('/api/webhooks')) {
-			targetPath = targetPath.replace('/api/webhooks', '/v1/webhooks');
-		}
+		const targetPath = pathname;
 
 		if (import.meta.env.DEV) {
 			const apiBase = getApiBaseUrl(event.platform);
@@ -167,20 +155,6 @@ export const handleSession: Handle = async ({ event, resolve }) => {
 				event.locals.user = sessionData.user;
 				event.locals.session = sessionData.session;
 
-				// Resolve any pending organization invite token for authenticated users
-				const pendingInviteToken = event.cookies.get('pending_invite_token');
-				if (pendingInviteToken) {
-					try {
-						await event.locals.api.v1.orgs.invites.accept.$post({
-							json: { token: pendingInviteToken }
-						});
-					} catch (err) {
-						console.warn('[Invite] Failed to auto-accept pending invite token:', err);
-					} finally {
-						event.cookies.delete('pending_invite_token', { path: '/' });
-					}
-				}
-
 				// Redirect authenticated users away from /auth and /auth/login
 				const path = event.url.pathname.replace(/\/$/, '');
 				if (path === '/auth' || path === '/auth/login') {
@@ -244,6 +218,7 @@ export const handleSecurity: Handle = async ({ event, resolve }) => {
 				const destPath = event.url.pathname;
 				if (
 					destPath.startsWith('/portal') ||
+					(destPath.startsWith('/v1') && !destPath.startsWith('/v1/telemetry')) ||
 					(destPath.startsWith('/api') && !destPath.startsWith('/api/telemetry'))
 				) {
 					return new Response(

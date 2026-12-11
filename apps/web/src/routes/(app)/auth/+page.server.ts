@@ -28,12 +28,7 @@ export const load: PageServerLoad = async (event) => {
 		return redirect(302, '/portal/dashboard');
 	}
 
-	const hasPendingInvite =
-		Boolean(event.cookies.get('pending_invite_token')) ||
-		event.url.searchParams.get('invite') === '1';
-
 	return {
-		hasPendingInvite,
 		callbackURL,
 		isDev: import.meta.env.DEV
 	};
@@ -47,8 +42,7 @@ export const actions: Actions = {
 
 		const formData = await event.request.formData();
 		const rawPersona = String(formData.get('persona') || 'developer');
-		const persona =
-			rawPersona === 'admin' || rawPersona === 'teammate' ? rawPersona : 'developer';
+		const persona = rawPersona === 'admin' ? 'admin' : 'developer';
 		const rawCallback = String(formData.get('callbackURL') || '').trim();
 		const safeCallback =
 			rawCallback.startsWith('/portal') && !rawCallback.startsWith('//')

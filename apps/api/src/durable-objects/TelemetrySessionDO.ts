@@ -1,5 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
-import { createD1Client, telemetrySessions, schema } from '@isitfun/db';
+import { createD1Client, telemetrySessions } from '@isitfun/db';
 
 export interface Env {
 	DB: D1Database;
@@ -339,7 +338,7 @@ export class TelemetrySessionDO implements DurableObject {
 			});
 		}
 
-		// 2. Save session summary metrics and increment quota in D1
+		// 2. Save session summary metrics in D1
 		if (this.env.DB) {
 			const db = createD1Client(this.env.DB);
 			const durationSec = Math.floor((Date.now() - createdAt) / 1000);
@@ -353,6 +352,7 @@ export class TelemetrySessionDO implements DurableObject {
 					deviceHash,
 					browserInfo,
 					duration: durationSec,
+					logCount,
 					hasCrashed,
 					avgFps: avgFps || null,
 					gpuRenderer: gpuRenderer || null,
@@ -365,6 +365,7 @@ export class TelemetrySessionDO implements DurableObject {
 					target: telemetrySessions.id,
 					set: {
 						duration: durationSec,
+						logCount,
 						hasCrashed,
 						avgFps: avgFps || null,
 						gpuRenderer: gpuRenderer || null,
@@ -373,20 +374,6 @@ export class TelemetrySessionDO implements DurableObject {
 						r2LogPath: r2Key
 					}
 				});
-
-			// Increment monthly write quota
-			if (logCount > 0) {
-				try {
-					await db
-						.update(schema.projectQuotas)
-						.set({
-							monthlyWriteCount: sql`${schema.projectQuotas.monthlyWriteCount} + ${logCount}`
-						})
-						.where(eq(schema.projectQuotas.projectId, projectId));
-				} catch (qErr) {
-					console.warn('[TelemetrySessionDO] Failed to update quota monthlyWriteCount:', qErr);
-				}
-			}
 		}
 	}
 }

@@ -10,19 +10,16 @@
 </svelte:head>
 
 <div
-	class="relative min-h-screen overflow-x-hidden bg-[#f8f7ff] text-slate-800 antialiased selection:bg-purple-200 selection:text-purple-900"
+	class="relative min-h-screen overflow-x-hidden bg-zinc-950 text-zinc-100 antialiased selection:bg-amber-400/20 selection:text-amber-200"
 >
-	<!-- Lightweight CSS grid & radial ambient backdrop -->
+	<!-- Tactile Dark DevKit grid & warm signal glow -->
 	<div class="pointer-events-none fixed inset-0 -z-50 overflow-hidden" aria-hidden="true">
 		<div
-			class="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(139,92,246,0.14),transparent_55%)]"
+			class="absolute inset-0 bg-[radial-gradient(ellipse_75%_50%_at_50%_-10%,rgba(251,191,36,0.10),transparent_65%)]"
 		></div>
-		<div
-			class="absolute inset-0 bg-[linear-gradient(to_right,rgba(148,163,184,0.08)_1px,transparent_1px),linear-gradient(to_bottom,rgba(148,163,184,0.08)_1px,transparent_1px)] bg-[size:32px_32px]"
-		></div>
+		<div class="devkit-grid absolute inset-0 opacity-60"></div>
 	</div>
 
-	<!-- Layout Main Content Container -->
 	<div class="relative z-10 flex min-h-screen flex-col">
 		{@render children()}
 	</div>

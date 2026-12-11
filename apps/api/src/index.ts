@@ -4,10 +4,9 @@ import { sentry } from '@sentry/hono/cloudflare';
 import { createD1Client, sql } from '@isitfun/db';
 import { TelemetrySessionDO } from './durable-objects/TelemetrySessionDO';
 import type { AppEnv } from './types';
-import { authRouter, profileRouter } from './routes/identity';
+import { authRouter } from './routes/identity';
 import { projectsRouter, playRouter, telemetryRouter } from './routes/games';
-import { orgsRouter, dashboardRouter } from './routes/workspace';
-import { billingRouter, webhooksRouter } from './routes/billing';
+import { dashboardRouter } from './routes/workspace';
 import { adminRouter } from './routes/admin';
 import { runLogDecay } from './lib/log-decay';
 
@@ -141,12 +140,8 @@ const v1 = new Hono<AppEnv>()
 	.route('/auth', authRouter)
 	.route('/telemetry', telemetryRouter)
 	.route('/projects', projectsRouter)
-	.route('/orgs', orgsRouter)
-	.route('/webhooks', webhooksRouter)
 	.route('/dashboard', dashboardRouter)
-	.route('/profile', profileRouter)
-	.route('/admin', adminRouter)
-	.route('/billing', billingRouter);
+	.route('/admin', adminRouter);
 
 // 4. Mount routes with types preserved
 const routes = app.route('/v1', v1).route('/play', playRouter).route('/v1/play', playRouter);

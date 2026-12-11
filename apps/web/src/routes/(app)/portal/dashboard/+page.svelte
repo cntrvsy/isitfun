@@ -1,310 +1,111 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
-	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
 	import CreateProjectModal from '#lib/components/dashboard/CreateProjectModal.svelte';
-	import UploadModal from '#lib/components/dashboard/UploadModal.svelte';
-	import OnboardingTourModal from '#lib/components/dashboard/OnboardingTourModal.svelte';
-	import TeamManagementModal from '#lib/components/dashboard/TeamManagementModal.svelte';
-	import CreateOrgModal from '#lib/components/dashboard/CreateOrgModal.svelte';
 	import ProjectCard from '#lib/components/dashboard/ProjectCard.svelte';
-	import SdkIntegrationTabs from '#lib/components/dashboard/SdkIntegrationTabs.svelte';
 	import Footer from '#lib/components/Footer.svelte';
-	import {
-		Plus,
-		BarChart3,
-		HardDrive,
-		Activity,
-		Settings,
-		Sparkles,
-		CheckCircle2
-	} from '@lucide/svelte';
-	import { onMount } from 'svelte';
+	import { Plus, Pin, Activity, FolderGit2 } from '@lucide/svelte';
 
 	let { data } = $props();
 
-	// Modal & Navigation States
 	let showCreateModal = $state(false);
-	let selectedProjectId = $state('');
-	let showUploadModal = $state(false);
-	let showOnboardingModal = $state(false);
-	let origin = $state('https://isitfun.frstudios.co.ke');
 
-	// Multi-tenancy States
-	let selectedWorkspaceId = $state('');
-	const personalOrg = $derived(
-		data.organizations.find((o: any) => o.type === 'personal') || data.organizations[0]
+	const totalPins = $derived(
+		data.projects.reduce((acc, p) => acc + (p.stats?.totalPins || 0), 0)
 	);
-
-	const showJoinedBanner = $derived(page.url.searchParams.get('joined') === '1');
-
-	$effect(() => {
-		const orgParam = page.url.searchParams.get('org');
-		if (orgParam && data.organizations.some((o) => o.id === orgParam)) {
-			selectedWorkspaceId = orgParam;
-		} else if (
-			(!selectedWorkspaceId || !data.organizations.some((o) => o.id === selectedWorkspaceId)) &&
-			personalOrg
-		) {
-			selectedWorkspaceId = personalOrg.id;
-		}
-	});
-
-	function selectWorkspace(orgId: string) {
-		selectedWorkspaceId = orgId;
-		goto(`${resolve('/(app)/portal/dashboard')}?org=${encodeURIComponent(orgId)}`, {
-			replace: true
-		});
-	}
-
-	let showCreateOrgModal = $state(false);
-	let showOrgSettings = $state(false);
-
-	// Derived Workspace Variables
-	const activeOrg = $derived(
-		data.organizations.find((o) => o.id === selectedWorkspaceId) || personalOrg
-	);
-
-	const activeWorkspaceProjects = $derived(
-		data.projects.filter((p) => p.organizationId === selectedWorkspaceId)
-	);
-
-	// Workspace aggregated storage & session counts
-	const workspaceStorageUsedBytes = $derived(
-		activeWorkspaceProjects.reduce((acc, p) => {
-			const quotaStorage = p.projectQuotas?.[0]?.storageBytesUsed || 0;
-			return acc + quotaStorage;
-		}, 0)
-	);
-	const workspaceStorageUsedMB = $derived(
-		Math.round((workspaceStorageUsedBytes / (1024 * 1024)) * 10) / 10
-	);
-	const workspaceStorageMaxMB = $derived(
-		activeOrg ? (activeOrg.tier === 'team' ? 20480 : 500) : 500
-	);
-	const workspaceStoragePercent = $derived(
-		Math.min(100, Math.round((workspaceStorageUsedMB / workspaceStorageMaxMB) * 100))
-	);
-	const workspaceTotalSessions = $derived(
-		activeWorkspaceProjects.reduce((acc, p) => acc + (p.stats?.totalSessions || 0), 0)
-	);
-
-	onMount(() => {
-		if (typeof window !== 'undefined') {
-			origin = window.location.origin;
-		}
-	});
-
-	function handleOpenUpload(projectId: string) {
-		selectedProjectId = projectId;
-		showUploadModal = true;
-	}
-
-	const selectedProject = $derived(data.projects.find((p) => p.id === selectedProjectId));
-	const selectedProjectTier = $derived(
-		selectedProject?.tier === 'pro' || activeOrg?.tier === 'team'
-			? 'pro'
-			: selectedProject?.tier || 'free'
+	const totalSessions = $derived(
+		data.projects.reduce((acc, p) => acc + (p.stats?.totalSessions || 0), 0)
 	);
 </script>
 
 <svelte:head>
-	<title>Developer Portal | Is It Fun?</title>
+	<title>Playtest Lab | IsItFun</title>
 	<meta
 		name="description"
-		content="Manage your playtests, upload game files, and review user satisfaction and telemetry."
+		content="Manage your WebGL builds, inspect F8 playtest pins, and compare fun verdicts."
 	/>
 </svelte:head>
 
-<!-- Main Content Area -->
 <main class="mx-auto mt-8 w-full max-w-7xl flex-1 px-6 pb-24 lg:px-12">
-	{#if showJoinedBanner}
-		<div
-			class="mb-6 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800"
-		>
-			<CheckCircle2 class="h-4 w-4 shrink-0 text-emerald-600" />
-			<span>You have joined the team workspace! Switch workspaces below if needed.</span>
-		</div>
-	{/if}
-
-	<!-- Workspace Switcher Ribbon -->
-	<div
-		class="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-5"
-	>
-		<div class="flex items-center gap-3">
-			<span class="text-xs font-semibold text-slate-500">Workspace</span>
-			<div class="relative">
-				<select
-					value={selectedWorkspaceId}
-					onchange={(e) => selectWorkspace(e.currentTarget.value)}
-					class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 shadow-xs transition-all focus:border-purple-600 focus:outline-none"
-				>
-					{#each data.organizations as org (org.id)}
-						<option value={org.id}>
-							{(org as any).type === 'personal' ? '👤 Personal Workspace' : `🏢 ${org.name}`} ({org.tier ===
-							'team'
-								? 'Team Plan'
-								: 'Free'})
-						</option>
-					{/each}
-				</select>
-			</div>
-		</div>
-
-		<div class="flex items-center gap-2">
-			<button
-				onclick={() => (showOnboardingModal = true)}
-				class="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50/70 px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-100"
-			>
-				<Sparkles class="h-3.5 w-3.5" /> Onboarding Tour
-			</button>
-			<button
-				onclick={() => (showCreateOrgModal = true)}
-				class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-			>
-				<Plus class="h-3.5 w-3.5" /> New Team
-			</button>
-			{#if activeOrg && (activeOrg as any).type !== 'personal'}
-				<button
-					onclick={() => (showOrgSettings = !showOrgSettings)}
-					class="inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-800 hover:bg-purple-100"
-				>
-					<Settings class="h-3.5 w-3.5" /> Team Settings
-				</button>
-			{/if}
-		</div>
-	</div>
-
-	<!-- Team Settings View -->
-	{#if activeOrg}
-		<TeamManagementModal
-			{activeOrg}
-			userId={data.user?.id}
-			show={showOrgSettings}
-			onClose={() => (showOrgSettings = false)}
-		/>
-	{/if}
-
-	<!-- Overview Header -->
-	<div class="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-center">
+	<!-- Lab Header & Action -->
+	<div class="mb-8 flex flex-col justify-between gap-4 border-b border-zinc-800/80 pb-6 sm:flex-row sm:items-center">
 		<div>
-			<h1 class="text-2xl font-bold tracking-tight text-slate-900">
-				{activeOrg ? `${activeOrg.name} Overview` : 'Developer Dashboard'}
+			<div class="font-mono text-[11px] font-bold tracking-wider text-amber-400 uppercase">
+				Solo Playtest Lab // Free Beta
+			</div>
+			<h1 class="mt-1 text-2xl font-extrabold tracking-tight text-zinc-100">
+				Your Builds &amp; Playtests
 			</h1>
-			<p class="mt-1 text-xs text-slate-500">
-				Manage game uploads, generate playtest links, and analyze player sentiment telemetry.
-			</p>
 		</div>
 
-		<div class="flex items-center gap-3">
-			<button
-				onclick={() => (showCreateModal = true)}
-				class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition-all hover:bg-slate-800"
-			>
-				<Plus class="h-3.5 w-3.5" /> New Project
-			</button>
-		</div>
+		<button
+			type="button"
+			onclick={() => (showCreateModal = true)}
+			class="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2.5 text-xs font-bold text-zinc-950 transition-colors hover:bg-amber-300"
+		>
+			<Plus class="h-4 w-4" /> New Playtest
+		</button>
 	</div>
 
-	<!-- Metrics Cards -->
-	<div class="mb-10 grid grid-cols-1 gap-5 sm:grid-cols-3">
-		<div class="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+	<!-- Compact Summary Telemetry Strip -->
+	<div class="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+		<div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
 			<div class="flex items-center justify-between">
-				<span class="text-xs font-medium tracking-wider text-slate-500 uppercase"
-					>Active Builds</span
-				>
-				<Activity class="h-4 w-4 text-purple-600" />
+				<span class="font-mono text-[11px] text-zinc-500 uppercase">Projects</span>
+				<FolderGit2 class="h-4 w-4 text-zinc-400" />
 			</div>
-			<div class="mt-3 text-2xl font-bold tracking-tight text-slate-900">
-				{activeWorkspaceProjects.length}
+			<div class="mt-2 font-mono text-2xl font-bold text-zinc-100">
+				{data.projects.length}
 			</div>
 		</div>
 
-		<div class="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+		<div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
 			<div class="flex items-center justify-between">
-				<span class="text-xs font-medium tracking-wider text-slate-500 uppercase"
-					>Storage Usage</span
-				>
-				<HardDrive class="h-4 w-4 text-indigo-600" />
+				<span class="font-mono text-[11px] text-zinc-500 uppercase">Captured Pins</span>
+				<Pin class="h-4 w-4 text-amber-400" />
 			</div>
-			<div class="mt-3 flex items-baseline gap-1.5">
-				<span class="text-2xl font-bold tracking-tight text-slate-900"
-					>{workspaceStorageUsedMB} MB</span
-				>
-				<span class="text-xs font-medium text-slate-400">/ {workspaceStorageMaxMB} MB</span>
-			</div>
-			<div class="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-				<div
-					class="h-full rounded-full bg-purple-600 transition-all duration-300"
-					style="width: {workspaceStoragePercent}%"
-				></div>
+			<div class="mt-2 font-mono text-2xl font-bold text-amber-400">
+				{totalPins}
 			</div>
 		</div>
 
-		<div class="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+		<div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
 			<div class="flex items-center justify-between">
-				<span class="text-xs font-medium tracking-wider text-slate-500 uppercase"
-					>Total Sessions</span
-				>
-				<BarChart3 class="h-4 w-4 text-emerald-600" />
+				<span class="font-mono text-[11px] text-zinc-500 uppercase">Playtest Runs</span>
+				<Activity class="h-4 w-4 text-emerald-400" />
 			</div>
-			<div class="mt-3 text-2xl font-bold tracking-tight text-slate-900">
-				{workspaceTotalSessions}
+			<div class="mt-2 font-mono text-2xl font-bold text-emerald-400">
+				{totalSessions}
 			</div>
 		</div>
 	</div>
 
-	<!-- Projects Section -->
+	<!-- Projects Grid -->
 	<section>
-		<div class="mb-5 flex items-center justify-between">
-			<h2 class="text-base font-bold tracking-tight text-slate-900">
-				Projects ({activeWorkspaceProjects.length})
-			</h2>
-		</div>
-
-		{#if activeWorkspaceProjects.length === 0}
+		{#if data.projects.length === 0}
 			<div
-				class="rounded-2xl border border-dashed border-slate-200 bg-white py-14 text-center shadow-xs"
+				class="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/40 py-16 text-center"
 			>
-				<p class="text-sm font-semibold text-slate-800">No projects in this workspace yet</p>
-				<p class="mt-1 text-xs text-slate-500">
-					Create your first playtest project to upload builds and collect telemetry.
+				<p class="text-sm font-bold text-zinc-200">No playtest projects yet</p>
+				<p class="mt-1 text-xs text-zinc-500">
+					Create your first project to upload a WebGL build and collect F8 screenshot pins.
 				</p>
 				<button
+					type="button"
 					onclick={() => (showCreateModal = true)}
-					class="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+					class="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-zinc-950 hover:bg-amber-300"
 				>
-					<Plus class="h-3.5 w-3.5" /> New Project
+					<Plus class="h-3.5 w-3.5" /> New Playtest
 				</button>
 			</div>
 		{:else}
-			<div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-				{#each activeWorkspaceProjects as project (project.id)}
-					<ProjectCard {project} orgTier={activeOrg?.tier} onUpload={handleOpenUpload} />
+			<div class="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+				{#each data.projects as project (project.id)}
+					<ProjectCard {project} />
 				{/each}
 			</div>
 		{/if}
-
-		<!-- Telemetry & SDK Integration Guide -->
-		<SdkIntegrationTabs {origin} />
 	</section>
 </main>
 
 <Footer />
 
-<!-- Modals -->
-<CreateProjectModal bind:show={showCreateModal} organizationId={selectedWorkspaceId} />
-
-<UploadModal
-	bind:show={showUploadModal}
-	projectId={selectedProjectId}
-	isFree={selectedProjectTier === 'free'}
-/>
-
-<CreateOrgModal
-	show={showCreateOrgModal}
-	onClose={() => (showCreateOrgModal = false)}
-	onCreated={(newOrgId) => selectWorkspace(newOrgId)}
-/>
-
-<OnboardingTourModal isOpen={showOnboardingModal} onClose={() => (showOnboardingModal = false)} />
+<CreateProjectModal bind:show={showCreateModal} />

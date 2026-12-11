@@ -9,104 +9,92 @@
 	<meta name="description" content="Privacy Policy and data processing practices on IsItFun." />
 </svelte:head>
 
-<div
-	class="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-900 selection:bg-purple-100 selection:text-purple-900"
->
-	<!-- Top Navigation -->
-	<header class="sticky top-0 z-30 border-b border-slate-200/80 bg-white/80 backdrop-blur-md">
+<div class="flex min-h-screen flex-col text-zinc-100">
+	<header class="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md">
 		<div class="mx-auto flex max-w-5xl items-center justify-between px-6 py-3.5 lg:px-8">
 			<a
 				href={resolve('/(website)')}
-				class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+				class="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-zinc-100"
 			>
 				<ArrowLeft class="h-4 w-4" /> Back to IsItFun
 			</a>
-			<span class="text-xs font-bold text-slate-900">IsItFun Platform</span>
+			<span class="font-mono text-xs font-bold text-zinc-300">ISITFUN // LEGAL</span>
 		</div>
 	</header>
 
 	<main class="mx-auto mt-10 w-full max-w-3xl flex-1 px-6 pb-24">
 		<div class="mb-8">
-			<span class="text-xs font-semibold tracking-wider text-purple-700 uppercase">Legal</span>
-			<h1 class="mt-1 text-3xl font-extrabold tracking-tight text-slate-900">Privacy Policy</h1>
-			<p class="mt-2 text-xs text-slate-500">Last updated: August 24, 2026</p>
+			<span class="font-mono text-xs font-semibold tracking-wider text-amber-400 uppercase"
+				>Legal</span
+			>
+			<h1 class="mt-1 text-3xl font-extrabold tracking-tight text-zinc-100">Privacy Policy</h1>
+			<p class="mt-2 font-mono text-xs text-zinc-500">Last updated: December 11, 2026</p>
 		</div>
 
 		<div
-			class="space-y-8 rounded-2xl border border-slate-200 bg-white p-8 text-xs leading-relaxed text-slate-600 shadow-xs"
+			class="space-y-8 rounded-xl border border-zinc-800 bg-zinc-900/70 p-8 text-xs leading-relaxed text-zinc-400"
 		>
 			<section>
-				<h2 class="text-sm font-bold tracking-wider text-slate-900 uppercase">
+				<h2 class="text-sm font-bold tracking-wider text-zinc-100 uppercase">
 					1. Information We Collect
 				</h2>
 				<p class="mt-2">
-					We collect two distinct categories of information: <strong>Account Information</strong>
-					and <strong>Playtest Telemetry</strong>.
+					We collect two categories of information: <strong class="text-zinc-200">Account Data</strong>
+					(name, email, and OAuth identifier provided by GitHub or Google) and
+					<strong class="text-zinc-200">Playtest Telemetry &amp; Pins</strong> (anonymized frame rates,
+					GPU renderer strings, browser errors, playtest verdicts, and tester-captured canvas screenshots).
 				</p>
-				<ul class="mt-3 list-disc space-y-1.5 pl-5 text-slate-600">
-					<li>
-						<strong>Account Data:</strong> Email address, developer name, profile details, and authentication
-						identifiers provided during registration.
-					</li>
-					<li>
-						<strong>Playtest Telemetry:</strong> Anonymized runtime metrics collected during game playtests,
-						including frame rate samples, GPU renderers, browser error stack traces, session durations,
-						and user sentiment ratings.
-					</li>
-				</ul>
 			</section>
 
 			<section>
-				<h2 class="text-sm font-bold tracking-wider text-slate-900 uppercase">
-					2. How Telemetry is Processed
+				<h2 class="text-sm font-bold tracking-wider text-zinc-100 uppercase">
+					2. How Telemetry &amp; Pins Are Processed
 				</h2>
 				<p class="mt-2">
-					Playtester telemetry is buffered on Cloudflare Edge Durable Objects and stored in our
-					encrypted SQLite databases. We do not track personal identifying information (PII) of
-					playtesters. Telemetry is solely visible to the game developer or team members with
-					authorized access to that project workspace.
+					Playtester telemetry is buffered on Cloudflare Edge Durable Objects and stored in Cloudflare
+					D1 and private R2 storage. We do not track personally identifiable information of
+					playtesters. Captured screenshots and session logs are accessible only to the project owner
+					and platform administrators.
 				</p>
 			</section>
 
 			<section>
-				<h2 class="text-sm font-bold tracking-wider text-slate-900 uppercase">
-					3. Cookies & Session Storage
+				<h2 class="text-sm font-bold tracking-wider text-zinc-100 uppercase">
+					3. Cookies &amp; Session Storage
 				</h2>
 				<p class="mt-2">
 					IsItFun uses essential HTTP-only cookies for developer session authentication and
-					password-protected playtest gate authorization (`play_auth_*`). We do not use third-party
-					tracking or advertising cookies.
+					key-gated playtest authorization (`play_key_*`, `play_session_*`). We do not use
+					third-party advertising or tracking cookies.
 				</p>
 			</section>
 
 			<section>
-				<h2 class="text-sm font-bold tracking-wider text-slate-900 uppercase">
-					4. Third-Party Service Providers
+				<h2 class="text-sm font-bold tracking-wider text-zinc-100 uppercase">
+					4. Infrastructure Providers
 				</h2>
-				<p class="mt-2">We partner with trusted infrastructure providers to deliver our service:</p>
-				<ul class="mt-3 list-disc space-y-1.5 pl-5 text-slate-600">
+				<ul class="mt-3 list-disc space-y-1.5 pl-5 text-zinc-400">
 					<li>
-						<strong>Cloudflare:</strong> Edge routing, Durable Objects, D1 SQLite database, and R2 object
-						storage.
+						<strong class="text-zinc-200">Cloudflare:</strong> Edge Workers, Durable Objects, D1 SQLite,
+						and R2 storage.
 					</li>
 					<li>
-						<strong>Creem / Stripe:</strong> Payment processing and seat subscription management.
+						<strong class="text-zinc-200">Sentry:</strong> Error monitoring and performance diagnostics.
 					</li>
 					<li>
-						<strong>Resend:</strong> Transactional email delivery and team invitation notifications.
+						<strong class="text-zinc-200">Resend:</strong> Transactional email notifications.
 					</li>
 				</ul>
 			</section>
 
 			<section>
-				<h2 class="text-sm font-bold tracking-wider text-slate-900 uppercase">
-					5. Data Retention & Deletion
+				<h2 class="text-sm font-bold tracking-wider text-zinc-100 uppercase">
+					5. Data Retention &amp; Deletion
 				</h2>
 				<p class="mt-2">
-					Free tier playtest logs automatically expire and are purged after 7 days. Developers can
-					permanently purge projects, assets, and all associated telemetry records at any time from
-					their dashboard. Account deletion requests can be initiated via developer profile settings
-					or support.
+					Session telemetry logs automatically expire after 30 days. Developers can permanently purge
+					any pin, session, build, or entire project (including R2 assets and screenshots) at any time
+					from the Playtest Lab console.
 				</p>
 			</section>
 		</div>

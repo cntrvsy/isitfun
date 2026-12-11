@@ -9,15 +9,7 @@ export default defineConfig({
 	plugins: [
 		tailwindcss(),
 		sveltekit({
-			adapter: adapter(),
-			compilerOptions: {
-				experimental: {
-					async: true
-				}
-			},
-			experimental: {
-				remoteFunctions: true
-			}
+			adapter: adapter()
 		}),
 		devtoolsJson()
 	],

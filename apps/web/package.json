@@ -36,7 +36,6 @@
 		"@tailwindcss/typography": "^0.5.19",
 		"@tailwindcss/vite": "^4.2.2",
 		"@types/better-sqlite3": "^7.6.13",
-		"@types/d3-scale": "^4.0.9",
 		"@types/node": "^22.19.15",
 		"@vitest/browser-playwright": "^4.0.18",
 		"better-auth": "^1.6.23",
@@ -67,15 +66,9 @@
 		"@lucide/svelte": "^1.16.0",
 		"@sentry/cloudflare": "^11.10.0",
 		"@sentry/sveltekit": "^11.10.0",
-		"@tanstack/svelte-table": "^9.1.2",
-		"d3-scale": "^4.0.2",
 		"fflate": "^0.8.3",
 		"hono": "^4.7.4",
-		"layerchart": "^2.0.2",
 		"resend": "^6.18.0",
 		"valibot": "^1.4.0"
-	},
-	"allowScripts": {
-		"better-sqlite3@12.10.0": true
 	}
 }
