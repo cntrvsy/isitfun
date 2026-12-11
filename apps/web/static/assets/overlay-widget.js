@@ -363,6 +363,30 @@
 	function injectDevKitHud() {
 		if (document.getElementById('isitfun-devkit-host')) return;
 
+		const isCoarsePointer = Boolean(
+			window.matchMedia && window.matchMedia('(pointer: coarse)').matches
+		);
+		const isApplePlatform = /Mac|iPhone|iPad|iPod/i.test(
+			navigator.platform || navigator.userAgent || ''
+		);
+		const shortcutLabel = isApplePlatform ? '⌥P' : 'F8';
+
+		let isCollapsed = false;
+		try {
+			isCollapsed = sessionStorage.getItem('isitfun_hud_collapsed') === '1';
+		} catch {
+			isCollapsed = false;
+		}
+
+		const isEmbeddedLandingDemo =
+			window.parent && window.parent !== window && projectId === 'demo';
+		let hintSeen = false;
+		try {
+			hintSeen = sessionStorage.getItem('isitfun_hint_seen') === '1';
+		} catch {
+			hintSeen = true;
+		}
+
 		const host = document.createElement('div');
 		host.id = 'isitfun-devkit-host';
 		host.style.cssText =
@@ -392,6 +416,36 @@
 				box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
 				backdrop-filter: blur(8px);
 			}
+			.hud-collapsed {
+				position: fixed;
+				bottom: 14px;
+				right: 14px;
+				display: none;
+				align-items: center;
+				gap: 6px;
+				background: rgba(9, 9, 11, 0.9);
+				border: 1px solid #27272a;
+				color: #e4e4e7;
+				border-radius: 999px;
+				padding: 6px 11px;
+				font-size: 11px;
+				font-weight: 700;
+				cursor: pointer;
+				opacity: 0.65;
+				transition: opacity 0.15s, border-color 0.15s;
+				box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+				backdrop-filter: blur(8px);
+			}
+			.hud-collapsed:hover {
+				opacity: 1;
+				border-color: #3f3f46;
+			}
+			.amber-dot {
+				width: 6px;
+				height: 6px;
+				border-radius: 999px;
+				background: #fbbf24;
+			}
 			.fps-readout {
 				display: inline-flex;
 				align-items: center;
@@ -420,7 +474,7 @@
 				display: inline-flex;
 				align-items: center;
 				gap: 6px;
-				transition: border-color 0.15s, background 0.15s;
+				transition: border-color 0.15s, background 0.15s, color 0.15s;
 			}
 			.hud-btn:hover {
 				border-color: #3f3f46;
@@ -435,12 +489,67 @@
 				background: #fcd34d;
 				border-color: #fcd34d;
 			}
+			.hud-btn-done {
+				border-color: rgba(52, 211, 153, 0.45);
+				background: rgba(52, 211, 153, 0.12);
+				color: #6ee7b7;
+			}
+			.hud-btn-done:hover {
+				border-color: rgba(52, 211, 153, 0.65);
+				background: rgba(52, 211, 153, 0.2);
+			}
+			.hud-btn-min {
+				border: 1px solid transparent;
+				background: transparent;
+				color: #71717a;
+				font-size: 12px;
+				font-weight: 700;
+				line-height: 1;
+				padding: 6px 7px;
+				border-radius: 6px;
+				cursor: pointer;
+				transition: color 0.15s, background 0.15s;
+			}
+			.hud-btn-min:hover {
+				color: #e4e4e7;
+				background: #18181b;
+			}
 			.kbd {
 				font-size: 10px;
 				padding: 1px 4px;
 				border-radius: 4px;
 				background: rgba(9, 9, 11, 0.2);
 				border: 1px solid rgba(9, 9, 11, 0.25);
+			}
+			.hint-banner {
+				position: fixed;
+				bottom: 62px;
+				right: 14px;
+				max-width: 280px;
+				display: none;
+				align-items: flex-start;
+				gap: 8px;
+				background: rgba(9, 9, 11, 0.96);
+				border: 1px solid #3f3f46;
+				border-radius: 9px;
+				padding: 9px 11px;
+				color: #d4d4d8;
+				font-size: 11px;
+				line-height: 1.45;
+				box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+			}
+			.hint-close {
+				background: transparent;
+				border: none;
+				color: #71717a;
+				cursor: pointer;
+				font-size: 13px;
+				line-height: 1;
+				padding: 0 2px;
+				flex-shrink: 0;
+			}
+			.hint-close:hover {
+				color: #f4f4f5;
 			}
 			.backdrop {
 				position: fixed;
@@ -466,13 +575,38 @@
 				display: flex;
 				align-items: center;
 				justify-content: space-between;
+				gap: 10px;
 				margin-bottom: 12px;
+			}
+			.card-header-right {
+				display: flex;
+				align-items: center;
+				gap: 8px;
 			}
 			.card-title {
 				margin: 0;
 				font-size: 14px;
 				font-weight: 800;
 				letter-spacing: -0.01em;
+			}
+			.modal-x {
+				background: transparent;
+				border: 1px solid transparent;
+				color: #71717a;
+				border-radius: 6px;
+				width: 24px;
+				height: 24px;
+				font-size: 14px;
+				line-height: 1;
+				cursor: pointer;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+			}
+			.modal-x:hover {
+				color: #f4f4f5;
+				background: #18181b;
+				border-color: #27272a;
 			}
 			.meta-strip {
 				display: flex;
@@ -558,12 +692,34 @@
 				display: flex;
 				flex-direction: column;
 				align-items: center;
-				gap: 4px;
+				gap: 7px;
+				transition: border-color 0.15s, background 0.15s, color 0.15s;
 			}
-			.verdict-btn.selected {
+			.verdict-btn:hover {
+				border-color: #3f3f46;
+			}
+			.v-dot {
+				width: 9px;
+				height: 9px;
+				border-radius: 999px;
+			}
+			.v-dot-fun { background: #34d399; }
+			.v-dot-neutral { background: #a1a1aa; }
+			.v-dot-unfun { background: #fb7185; }
+			.verdict-btn.selected[data-verdict="fun"] {
 				border-color: #34d399;
 				background: rgba(52, 211, 153, 0.12);
 				color: #6ee7b7;
+			}
+			.verdict-btn.selected[data-verdict="neutral"] {
+				border-color: #a1a1aa;
+				background: rgba(161, 161, 170, 0.14);
+				color: #f4f4f5;
+			}
+			.verdict-btn.selected[data-verdict="unfun"] {
+				border-color: #fb7185;
+				background: rgba(251, 113, 133, 0.12);
+				color: #fda4af;
 			}
 			.textarea {
 				width: 100%;
@@ -612,7 +768,7 @@
 			}
 			.toast {
 				position: fixed;
-				bottom: 60px;
+				bottom: 62px;
 				right: 14px;
 				background: #09090b;
 				border: 1px solid #34d399;
@@ -625,25 +781,41 @@
 			}
 		`;
 
+		const kbdMarkup = isCoarsePointer ? '' : `<span class="kbd mono">${shortcutLabel}</span>`;
+
 		const root = document.createElement('div');
 		root.innerHTML = `
 			<div id="isitfun-toast" class="toast mono">Pin captured</div>
 
-			<div class="hud-bar">
+			<div id="isitfun-hint" class="hint-banner" role="status">
+				<span>Playtesting? Click <strong style="color:#fbbf24;">Pin Moment</strong> anytime something breaks or feels off.</span>
+				<button id="hint-close" type="button" class="hint-close" aria-label="Dismiss hint">×</button>
+			</div>
+
+			<button id="hud-collapsed-pill" type="button" class="hud-collapsed" aria-label="Expand playtest overlay">
+				<span class="amber-dot"></span>
+				<span>Pin</span>
+			</button>
+
+			<div id="hud-bar" class="hud-bar">
 				<span class="fps-readout mono"><span class="led"></span><span id="hud-fps">60 FPS</span></span>
 				<button id="btn-open-pin" type="button" class="hud-btn hud-btn-pin">
 					<span>Pin Moment</span>
-					<span class="kbd mono">F8</span>
+					${kbdMarkup}
 				</button>
 				<button id="btn-open-verdict" type="button" class="hud-btn">Verdict</button>
+				<button id="btn-hud-collapse" type="button" class="hud-btn-min" aria-label="Minimize overlay" title="Minimize overlay">—</button>
 			</div>
 
 			<!-- Pin Modal -->
-			<div id="pin-modal" class="backdrop">
+			<div id="pin-modal" class="backdrop" role="dialog" aria-modal="true" aria-labelledby="pin-modal-title">
 				<div class="card">
 					<div class="card-header">
-						<h3 class="card-title">Pin Playtest Moment</h3>
-						<span id="pin-build-tag" class="mono" style="font-size: 11px; color: #71717a;"></span>
+						<h3 id="pin-modal-title" class="card-title">Pin Playtest Moment</h3>
+						<div class="card-header-right">
+							<span id="pin-build-tag" class="mono" style="font-size: 11px; color: #71717a;"></span>
+							<button id="pin-close-x" type="button" class="modal-x" aria-label="Close modal">×</button>
+						</div>
 					</div>
 					<div id="pin-meta-strip" class="meta-strip mono"></div>
 					<div class="preview-box">
@@ -657,7 +829,7 @@
 						<button type="button" class="cat-btn" data-cat="fun">Fun</button>
 						<button type="button" class="cat-btn" data-cat="idea">Idea</button>
 					</div>
-					<textarea id="pin-note" class="textarea" placeholder="What broke, felt confusing, or felt great here? (Ctrl+Enter to send)"></textarea>
+					<textarea id="pin-note" class="textarea" placeholder="What broke, felt confusing, or felt great here? (Ctrl/Cmd+Enter to send)"></textarea>
 					<div class="actions">
 						<button id="pin-cancel" type="button" class="btn-ghost">Cancel</button>
 						<button id="pin-submit" type="button" class="btn-primary">Save Pin</button>
@@ -666,24 +838,27 @@
 			</div>
 
 			<!-- Verdict Modal (unbiased: no default selection) -->
-			<div id="verdict-modal" class="backdrop">
+			<div id="verdict-modal" class="backdrop" role="dialog" aria-modal="true" aria-labelledby="verdict-modal-title">
 				<div class="card">
 					<div class="card-header">
-						<h3 class="card-title">Playtest Verdict</h3>
-						<span class="mono" style="font-size: 11px; color: #71717a;">${buildVersion || 'live'}</span>
+						<h3 id="verdict-modal-title" class="card-title">Playtest Verdict</h3>
+						<div class="card-header-right">
+							<span class="mono" style="font-size: 11px; color: #71717a;">${buildVersion || 'live'}</span>
+							<button id="verdict-close-x" type="button" class="modal-x" aria-label="Close modal">×</button>
+						</div>
 					</div>
 					<p style="margin: 0 0 14px 0; font-size: 12px; color: #a1a1aa;">Honest gut check for the developer: how did this build feel?</p>
 					<div class="verdict-grid">
 						<button type="button" class="verdict-btn" data-verdict="fun">
-							<span style="font-size: 18px;">⚡</span>
+							<span class="v-dot v-dot-fun"></span>
 							<span>Fun</span>
 						</button>
 						<button type="button" class="verdict-btn" data-verdict="neutral">
-							<span style="font-size: 18px;">😐</span>
+							<span class="v-dot v-dot-neutral"></span>
 							<span>Okay</span>
 						</button>
 						<button type="button" class="verdict-btn" data-verdict="unfun">
-							<span style="font-size: 18px;">💀</span>
+							<span class="v-dot v-dot-unfun"></span>
 							<span>Not Fun</span>
 						</button>
 					</div>
@@ -701,6 +876,11 @@
 		document.body.appendChild(host);
 
 		hudFpsEl = shadow.getElementById('hud-fps');
+		const hudBar = shadow.getElementById('hud-bar');
+		const collapsedPill = shadow.getElementById('hud-collapsed-pill');
+		const collapseBtn = shadow.getElementById('btn-hud-collapse');
+		const hintBanner = shadow.getElementById('isitfun-hint');
+		const hintCloseBtn = shadow.getElementById('hint-close');
 		const toastEl = shadow.getElementById('isitfun-toast');
 		const pinModal = shadow.getElementById('pin-modal');
 		const verdictModal = shadow.getElementById('verdict-modal');
@@ -714,12 +894,14 @@
 		const pinRetakeBtn = shadow.getElementById('pin-retake');
 		const pinNoteInput = shadow.getElementById('pin-note');
 		const pinCancelBtn = shadow.getElementById('pin-cancel');
+		const pinCloseX = shadow.getElementById('pin-close-x');
 		const pinSubmitBtn = shadow.getElementById('pin-submit');
 		const catBtns = shadow.querySelectorAll('.cat-btn');
 
 		const verdictBtns = shadow.querySelectorAll('.verdict-btn');
 		const verdictComment = shadow.getElementById('verdict-comment');
 		const verdictCancelBtn = shadow.getElementById('verdict-cancel');
+		const verdictCloseX = shadow.getElementById('verdict-close-x');
 		const verdictSubmitBtn = shadow.getElementById('verdict-submit');
 
 		let selectedCat = 'bug';
@@ -727,6 +909,43 @@
 		let capturedElapsedSec = 0;
 		let capturedFps = 60;
 		let selectedVerdict = null;
+		let hintTimer = null;
+
+		function dismissHint() {
+			if (hintTimer) {
+				clearTimeout(hintTimer);
+				hintTimer = null;
+			}
+			hintBanner.style.display = 'none';
+			try {
+				sessionStorage.setItem('isitfun_hint_seen', '1');
+			} catch {
+				// Ignore storage errors
+			}
+		}
+
+		function applyCollapseState(collapsed) {
+			isCollapsed = collapsed;
+			hudBar.style.display = collapsed ? 'none' : 'flex';
+			collapsedPill.style.display = collapsed ? 'inline-flex' : 'none';
+			if (collapsed) dismissHint();
+			try {
+				sessionStorage.setItem('isitfun_hud_collapsed', collapsed ? '1' : '0');
+			} catch {
+				// Ignore storage errors
+			}
+		}
+
+		applyCollapseState(isCollapsed);
+
+		if (!isEmbeddedLandingDemo && !hintSeen && !isCollapsed) {
+			hintBanner.style.display = 'flex';
+			hintTimer = setTimeout(dismissHint, 5000);
+		}
+
+		hintCloseBtn.addEventListener('click', dismissHint);
+		collapseBtn.addEventListener('click', () => applyCollapseState(true));
+		collapsedPill.addEventListener('click', () => applyCollapseState(false));
 
 		function showToast(msg) {
 			toastEl.textContent = msg;
@@ -742,6 +961,7 @@
 		}
 
 		async function openPinModal() {
+			dismissHint();
 			verdictModal.style.display = 'none';
 			capturedElapsedSec = Math.max(0, Math.floor((Date.now() - sessionStartedAt) / 1000));
 			capturedFps = currentFps;
@@ -763,6 +983,21 @@
 			setTimeout(() => pinNoteInput?.focus(), 30);
 		}
 
+		// Isolate keyboard events inside modals so typing never controls the underlying game
+		[pinModal, verdictModal].forEach((modalEl) => {
+			modalEl.addEventListener('click', (e) => {
+				if (e.target === modalEl) closeModals();
+			});
+			modalEl.addEventListener('keydown', (e) => {
+				e.stopPropagation();
+				if (e.key === 'Escape') {
+					closeModals();
+				}
+			});
+			modalEl.addEventListener('keyup', (e) => e.stopPropagation());
+			modalEl.addEventListener('keypress', (e) => e.stopPropagation());
+		});
+
 		openPinBtn.addEventListener('click', () => {
 			void openPinModal();
 		});
@@ -774,6 +1009,7 @@
 		});
 
 		pinCancelBtn.addEventListener('click', closeModals);
+		pinCloseX.addEventListener('click', closeModals);
 
 		catBtns.forEach((btn) => {
 			btn.addEventListener('click', () => {
@@ -850,11 +1086,13 @@
 
 		// Verdict flow
 		openVerdictBtn.addEventListener('click', () => {
+			dismissHint();
 			pinModal.style.display = 'none';
 			verdictModal.style.display = 'flex';
 		});
 
 		verdictCancelBtn.addEventListener('click', closeModals);
+		verdictCloseX.addEventListener('click', closeModals);
 
 		verdictBtns.forEach((btn) => {
 			btn.addEventListener('click', () => {
@@ -876,6 +1114,9 @@
 			notifyParent('isitfun:verdict', {
 				verdict: { sentiment: selectedVerdict, comment }
 			});
+
+			openVerdictBtn.textContent = 'Verdict ✓';
+			openVerdictBtn.classList.add('hud-btn-done');
 
 			closeModals();
 			showToast('Verdict sent — thank you');

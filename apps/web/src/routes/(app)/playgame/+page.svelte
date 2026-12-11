@@ -9,10 +9,12 @@
 </script>
 
 <svelte:head>
-	<title>Playtest Access Gate | IsItFun Lab</title>
+	<title
+		>{data.projectName ? `${data.projectName} — Playtest Access` : 'Playtest Access'} — IsItFun</title
+	>
 	<meta
 		name="description"
-		content="Enter the playtest access key to launch this game build."
+		content="Enter your playtest code to start playing in your browser."
 	/>
 </svelte:head>
 
@@ -26,25 +28,34 @@
 					<AlertCircle class="h-6 w-6" />
 				</div>
 				<h1 class="text-xl font-bold tracking-tight text-zinc-100">Playtest Unavailable</h1>
-				<p class="mt-2 text-xs leading-relaxed text-zinc-400">
-					This playtest link is missing or no longer active. Request a valid invite link from the
-					game developer.
+				<p class="mt-2 text-sm leading-relaxed text-zinc-400">
+					This playtest link is missing or no longer active. Ask the developer for an updated link.
 				</p>
 				<a
 					href={resolve('/(website)')}
 					class="mt-6 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 py-2.5 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-600"
 				>
-					<ArrowLeft class="h-4 w-4" /> Return Home
+					<ArrowLeft class="h-4 w-4" /> Return to IsItFun
 				</a>
 			</div>
 		{:else}
 			<div class="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/90 shadow-2xl">
-				<div class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/60 px-6 py-3">
-					<span class="font-mono text-[11px] font-semibold tracking-wider text-zinc-400 uppercase"
-						>ACCESS GATE</span
+				<div
+					class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/60 px-6 py-3"
+				>
+					<div class="flex items-center gap-2.5">
+						<span
+							class="flex h-6 w-6 items-center justify-center rounded-md border border-amber-500/30 bg-amber-500/10"
+							aria-hidden="true"
+						>
+							<span class="h-2 w-2 rounded-xs bg-amber-400"></span>
+						</span>
+						<span class="text-xs font-bold tracking-tight text-zinc-100">IsItFun</span>
+					</div>
+					<span
+						class="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-400"
 					>
-					<span class="inline-flex items-center gap-1.5 font-mono text-[10px] text-amber-400">
-						<span class="h-1.5 w-1.5 rounded-full bg-amber-400"></span> KEY REQUIRED
+						Invite Only
 					</span>
 				</div>
 
@@ -56,8 +67,8 @@
 							<Lock class="h-5 w-5" />
 						</div>
 						<h1 class="text-xl font-bold tracking-tight text-zinc-100">{data.projectName}</h1>
-						<p class="mt-1 text-xs text-zinc-400">
-							Enter the developer's playtest key to boot this WebGL build.
+						<p class="mt-1.5 text-sm text-zinc-400">
+							Enter your playtest code to start playing in your browser.
 						</p>
 					</div>
 
@@ -80,13 +91,13 @@
 								class="mb-1.5 block font-mono text-[11px] font-semibold tracking-wider text-zinc-400 uppercase"
 								for="playtest-password"
 							>
-								Access Key
+								Playtest Code
 							</label>
 							<input
 								id="playtest-password"
 								type="text"
 								name="password"
-								placeholder="ENTER KEY"
+								placeholder="ENTER CODE"
 								class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-center font-mono text-sm tracking-widest text-zinc-100 uppercase placeholder-zinc-600 focus:border-amber-400 focus:ring-0 focus:outline-none"
 								required
 							/>
@@ -98,12 +109,19 @@
 								>
 									{data.urlError || form?.error}
 								</p>
+							{:else if form?.missing}
+								<p
+									id="error-message"
+									class="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-center text-xs font-medium text-rose-300"
+								>
+									Enter a playtest code to continue.
+								</p>
 							{:else if form?.incorrect}
 								<p
 									id="error-message"
 									class="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-2.5 text-center text-xs font-medium text-rose-300"
 								>
-									Invalid, paused, or expired access key. Check with the developer.
+									Invalid, paused, or expired code. Check with the developer.
 								</p>
 							{/if}
 						</div>
@@ -113,8 +131,12 @@
 							class="w-full rounded-lg bg-amber-400 py-2.5 text-xs font-bold text-zinc-950 transition-colors hover:bg-amber-300 disabled:opacity-50"
 							disabled={isSubmitting}
 						>
-							{isSubmitting ? 'Verifying...' : 'Unlock & Launch Build'}
+							{isSubmitting ? 'Checking code...' : 'Start Playtest'}
 						</button>
+
+						<p class="pt-1 text-center font-mono text-[11px] text-zinc-500">
+							Plays directly in your browser · No account required.
+						</p>
 					</form>
 				</div>
 			</div>
@@ -124,7 +146,7 @@
 					href={resolve('/(website)')}
 					class="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-300"
 				>
-					<ArrowLeft class="h-3.5 w-3.5" /> Back to IsItFun Lab
+					<ArrowLeft class="h-3.5 w-3.5" /> Return to IsItFun
 				</a>
 			</div>
 		{/if}
