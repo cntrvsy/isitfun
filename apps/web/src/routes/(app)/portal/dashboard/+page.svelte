@@ -17,23 +17,23 @@
 </script>
 
 <svelte:head>
-	<title>Playtest Lab | IsItFun</title>
+	<title>Projects — IsItFun</title>
 	<meta
 		name="description"
-		content="Manage your WebGL builds, inspect F8 playtest pins, and compare fun verdicts."
+		content="Manage browser builds, inspect playtest pins, and compare versions."
 	/>
 </svelte:head>
 
 <main class="mx-auto mt-8 w-full max-w-7xl flex-1 px-6 pb-24 lg:px-12">
-	<!-- Lab Header & Action -->
-	<div class="mb-8 flex flex-col justify-between gap-4 border-b border-zinc-800/80 pb-6 sm:flex-row sm:items-center">
+	<!-- Header & Action -->
+	<div
+		class="mb-8 flex flex-col justify-between gap-4 border-b border-zinc-800/80 pb-6 sm:flex-row sm:items-center"
+	>
 		<div>
-			<div class="font-mono text-[11px] font-bold tracking-wider text-amber-400 uppercase">
-				Solo Playtest Lab // Free Beta
-			</div>
-			<h1 class="mt-1 text-2xl font-extrabold tracking-tight text-zinc-100">
-				Your Builds &amp; Playtests
-			</h1>
+			<h1 class="text-2xl font-extrabold tracking-tight text-zinc-100">Projects</h1>
+			<p class="mt-1 text-sm text-zinc-400">
+				Manage browser builds, inspect playtest pins, and compare versions.
+			</p>
 		</div>
 
 		<button
@@ -41,59 +41,62 @@
 			onclick={() => (showCreateModal = true)}
 			class="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2.5 text-xs font-bold text-zinc-950 transition-colors hover:bg-amber-300"
 		>
-			<Plus class="h-4 w-4" /> New Playtest
+			<Plus class="h-4 w-4" /> New Project
 		</button>
 	</div>
 
-	<!-- Compact Summary Telemetry Strip -->
-	<div class="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
-		<div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-			<div class="flex items-center justify-between">
-				<span class="font-mono text-[11px] text-zinc-500 uppercase">Projects</span>
-				<FolderGit2 class="h-4 w-4 text-zinc-400" />
+	{#if data.projects.length > 0}
+		<!-- Compact Summary Telemetry Strip -->
+		<div class="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+			<div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+				<div class="flex items-center justify-between">
+					<span class="font-mono text-[11px] text-zinc-500 uppercase">Projects</span>
+					<FolderGit2 class="h-4 w-4 text-zinc-400" />
+				</div>
+				<div class="mt-2 font-mono text-2xl font-bold text-zinc-100">
+					{data.projects.length}
+				</div>
 			</div>
-			<div class="mt-2 font-mono text-2xl font-bold text-zinc-100">
-				{data.projects.length}
-			</div>
-		</div>
 
-		<div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-			<div class="flex items-center justify-between">
-				<span class="font-mono text-[11px] text-zinc-500 uppercase">Captured Pins</span>
-				<Pin class="h-4 w-4 text-amber-400" />
+			<div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+				<div class="flex items-center justify-between">
+					<span class="font-mono text-[11px] text-zinc-500 uppercase">Captured Pins</span>
+					<Pin class="h-4 w-4 text-amber-400" />
+				</div>
+				<div class="mt-2 font-mono text-2xl font-bold text-amber-400">
+					{totalPins}
+				</div>
 			</div>
-			<div class="mt-2 font-mono text-2xl font-bold text-amber-400">
-				{totalPins}
-			</div>
-		</div>
 
-		<div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
-			<div class="flex items-center justify-between">
-				<span class="font-mono text-[11px] text-zinc-500 uppercase">Playtest Runs</span>
-				<Activity class="h-4 w-4 text-emerald-400" />
-			</div>
-			<div class="mt-2 font-mono text-2xl font-bold text-emerald-400">
-				{totalSessions}
+			<div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+				<div class="flex items-center justify-between">
+					<span class="font-mono text-[11px] text-zinc-500 uppercase">Playtest Runs</span>
+					<Activity class="h-4 w-4 text-emerald-400" />
+				</div>
+				<div class="mt-2 font-mono text-2xl font-bold text-emerald-400">
+					{totalSessions}
+				</div>
 			</div>
 		</div>
-	</div>
+	{/if}
 
 	<!-- Projects Grid -->
 	<section>
 		{#if data.projects.length === 0}
 			<div
-				class="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/40 py-16 text-center"
+				class="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/40 px-6 py-16 text-center"
 			>
-				<p class="text-sm font-bold text-zinc-200">No playtest projects yet</p>
-				<p class="mt-1 text-xs text-zinc-500">
-					Create your first project to upload a WebGL build and collect F8 screenshot pins.
+				<p class="text-base font-bold text-zinc-100">No projects yet</p>
+				<p class="mx-auto mt-1.5 max-w-md text-sm text-zinc-400">
+					Create your first project to upload a zipped browser build and start collecting
+					playtest pins and build comparisons.
 				</p>
 				<button
 					type="button"
 					onclick={() => (showCreateModal = true)}
-					class="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-zinc-950 hover:bg-amber-300"
+					class="mt-6 inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2.5 text-xs font-bold text-zinc-950 hover:bg-amber-300"
 				>
-					<Plus class="h-3.5 w-3.5" /> New Playtest
+					<Plus class="h-3.5 w-3.5" /> New Project
 				</button>
 			</div>
 		{:else}

@@ -114,14 +114,14 @@ export const projectsRouter = new Hono<AppEnv>()
 
 		return c.json({ projects });
 	})
-	// POST /v1/projects - Create a new project with default playtest access key
+	// POST /v1/projects - Create a new project with optional default playtest access key
 	.post('/', vValidator('json', CreateProjectSchema), async (c) => {
 		const user = c.get('user')!;
 		const data = c.req.valid('json');
 		const db = createD1Client(c.env.DB);
 
 		const projectId = schema.generateNanoID(12);
-		const defaultKey = schema.generateNanoID(6).toUpperCase();
+		const isPublic = data.accessMode === 'public';
 
 		await db.insert(schema.projects).values({
 			id: projectId,
@@ -130,6 +130,11 @@ export const projectsRouter = new Hono<AppEnv>()
 			createdAt: new Date()
 		});
 
+		if (isPublic) {
+			return c.json({ success: true, projectId, defaultKey: null }, 201);
+		}
+
+		const defaultKey = schema.generateNanoID(6).toUpperCase();
 		await db.insert(schema.projectAccessKeys).values({
 			id: crypto.randomUUID(),
 			projectId,

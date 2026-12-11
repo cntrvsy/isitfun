@@ -20,16 +20,17 @@
 		<div class="mx-auto flex max-w-7xl items-center justify-between px-6 py-3 lg:px-12">
 			<div class="flex items-center gap-8">
 				<a href={resolve('/(app)/portal/dashboard')} class="flex items-center gap-2.5">
-					<div
-						class="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 font-mono text-[11px] font-black text-amber-400"
+					<span
+						class="flex h-7 w-7 items-center justify-center rounded-md border border-amber-500/30 bg-amber-500/10"
+						aria-hidden="true"
 					>
-						LAB
-					</div>
+						<span class="h-2.5 w-2.5 rounded-xs bg-amber-400"></span>
+					</span>
 					<div class="flex items-center gap-2">
 						<span class="text-sm font-bold tracking-tight text-zinc-100">IsItFun</span>
 						<span
 							class="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-zinc-400"
-							>PLAYTEST LAB</span
+							>Beta</span
 						>
 						{#if data.isLiveConnected && import.meta.env.DEV}
 							<span

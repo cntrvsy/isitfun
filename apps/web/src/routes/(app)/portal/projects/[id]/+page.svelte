@@ -26,7 +26,8 @@
 		CheckCircle2,
 		XCircle,
 		Maximize2,
-		X
+		X,
+		ClipboardCopy
 	} from '@lucide/svelte';
 	import { UploadManager } from '#lib/client/uploader.js';
 	import ConsoleInspectorModal from '#lib/components/dashboard/ConsoleInspectorModal.svelte';
@@ -38,21 +39,30 @@
 	type TabId = 'pins' | 'builds' | 'sessions' | 'access' | 'settings';
 	type PinRow = (typeof data.pins)[number];
 
+	const activeBuild = $derived((data.builds || []).find((b) => b.isActive) || null);
+	const isDemo = $derived(data.project.id === 'demo' || data.project.id.startsWith('demo_'));
+	const canLaunch = $derived(Boolean(activeBuild) || isDemo);
+	const activeKeys = $derived((data.accessKeys || []).filter((k) => k.isActive));
+
 	const activeTab = $derived.by<TabId>(() => {
 		const tab = page.url.searchParams.get('tab');
-		if (tab === 'builds' || tab === 'sessions' || tab === 'access' || tab === 'settings') {
+		if (
+			tab === 'pins' ||
+			tab === 'builds' ||
+			tab === 'sessions' ||
+			tab === 'access' ||
+			tab === 'settings'
+		) {
 			return tab;
 		}
-		return 'pins';
+		return (data.builds || []).length === 0 && !isDemo ? 'builds' : 'pins';
 	});
-
-	const activeBuild = $derived((data.builds || []).find((b) => b.isActive) || null);
-	const activeKeys = $derived((data.accessKeys || []).filter((k) => k.isActive));
 
 	let selectedShareKey = $state('');
 	let copiedPlayLink = $state(false);
 	let copiedKeyId = $state<string | null>(null);
 	let copiedUrlKeyId = $state<string | null>(null);
+	let copiedPinId = $state<string | null>(null);
 
 	// Pin filtering & Lightbox
 	let filterPinBuildId = $state<string>('all');
@@ -65,7 +75,7 @@
 	let inspectedSessionId = $state('');
 
 	// Build upload state
-	let uploadVersion = $state('1.0.0');
+	let uploadVersion = $state('v1.0.0');
 	let isDragging = $state(false);
 	let isUploading = $state(false);
 	let uploadProgress = $state(0);
@@ -104,7 +114,7 @@
 
 	function selectTab(tab: TabId) {
 		const base = resolve('/(app)/portal/projects/[id]', { id: data.project.id });
-		const href = tab === 'pins' ? base : `${base}?tab=${tab}`;
+		const href = `${base}?tab=${tab}`;
 		goto(href, { replace: true });
 	}
 
@@ -137,6 +147,56 @@
 			copiedUrlKeyId = id;
 			setTimeout(() => (copiedUrlKeyId = null), 2000);
 		});
+	}
+
+	function formatLogPreview(log: { event: string; data?: unknown }): string {
+		const d = log.data;
+		if (d && typeof d === 'object' && 'message' in d && typeof (d as { message?: unknown }).message === 'string') {
+			return (d as { message: string }).message;
+		}
+		if (d && typeof d === 'object' && 'reason' in d && typeof (d as { reason?: unknown }).reason === 'string') {
+			return (d as { reason: string }).reason;
+		}
+		if (typeof d === 'string') return d;
+		try {
+			const serialized = JSON.stringify(d ?? {});
+			return serialized === '{}' ? '' : serialized;
+		} catch {
+			return '';
+		}
+	}
+
+	function handleCopyPinIssue(pin: PinRow) {
+		const header = `[${pin.category.toUpperCase()}] ${data.project.name} (${pin.buildVersion || 'unversioned'})`;
+		const meta = `Timestamp: ${formatElapsed(pin.elapsedSec)}${pin.fps ? ` | FPS: ${pin.fps}` : ''}${pin.browserInfo ? ` | Env: ${parseBrowserSummary(pin.browserInfo)}` : ''}`;
+		const noteBlock = pin.note ? `\nNote:\n${pin.note}` : '';
+		const logs =
+			pin.recentLogs && pin.recentLogs.length > 0
+				? `\n\nConsole logs:\n${pin.recentLogs.map((l) => `- ${l.event}: ${formatLogPreview(l)}`).join('\n')}`
+				: '';
+		const markdown = `${header}\n${meta}${noteBlock}${logs}`;
+		copyText(markdown, () => {
+			copiedPinId = pin.id;
+			setTimeout(() => (copiedPinId = null), 2000);
+		});
+	}
+
+	function parseBrowserSummary(ua: string | null | undefined): string {
+		if (!ua) return 'Unknown browser';
+		let browser = 'Browser';
+		if (ua.includes('Edg/')) browser = 'Edge';
+		else if (ua.includes('Chrome/') && !ua.includes('Chromium')) browser = 'Chrome';
+		else if (ua.includes('Firefox/')) browser = 'Firefox';
+		else if (ua.includes('Safari/') && !ua.includes('Chrome/')) browser = 'Safari';
+
+		let os = 'Desktop';
+		if (ua.includes('iPhone') || ua.includes('iPad')) os = 'iOS';
+		else if (ua.includes('Android')) os = 'Android';
+		else if (ua.includes('Mac OS X') || ua.includes('Macintosh')) os = 'macOS';
+		else if (ua.includes('Windows')) os = 'Windows';
+		else if (ua.includes('Linux')) os = 'Linux';
+
+		return `${browser} · ${os}`;
 	}
 
 	async function startZipUpload(file: File | undefined) {
@@ -234,16 +294,41 @@
 		})
 	);
 
+	// Build-vs-Build comparison rows with deltas relative to previous build (summaries are newest-first)
+	const buildRows = $derived.by(() => {
+		const summaries = data.buildSummaries || [];
+		return summaries.map((bs, idx) => {
+			const prev = summaries[idx + 1];
+			const funDelta =
+				prev && bs.funPercent !== null && prev.funPercent !== null
+					? bs.funPercent - prev.funPercent
+					: null;
+			const durationDeltaSec =
+				prev && bs.sessionCount > 0 && prev.sessionCount > 0
+					? bs.avgDurationSec - prev.avgDurationSec
+					: null;
+			const crashDelta =
+				prev && bs.sessionCount > 0 && prev.sessionCount > 0
+					? bs.crashCount - prev.crashCount
+					: null;
+			return {
+				...bs,
+				prevVersion: prev?.versionString || null,
+				funDelta,
+				durationDeltaSec,
+				crashDelta
+			};
+		});
+	});
+
 	const sessions = $derived(data.sessions || []);
 	const filteredSessions = $derived(
 		sessions.filter((s) => {
 			if (!sessionSearch.trim()) return true;
 			const q = sessionSearch.toLowerCase();
-			return (
-				`${s.browserInfo || ''} ${s.gpuRenderer || ''} ${s.userComment || ''} ${s.buildVersion || ''}`
-					.toLowerCase()
-					.includes(q)
-			);
+			return `${s.browserInfo || ''} ${s.gpuRenderer || ''} ${s.userComment || ''} ${s.buildVersion || ''}`
+				.toLowerCase()
+				.includes(q);
 		})
 	);
 
@@ -275,20 +360,30 @@
 			x: idx * 14,
 			height: Math.max(8, Math.round(((s.duration || 5) / maxDur) * 56)),
 			color: s.hasCrashed
-				? '#f43f5e'
+				? '#ef4444'
 				: s.sentiment === 'fun'
 					? '#34d399'
-					: s.sentiment === 'unfun'
-						? '#fbbf24'
-						: '#71717a',
+					: s.sentiment === 'neutral'
+						? '#a1a1aa'
+						: s.sentiment === 'unfun'
+							? '#fb7185'
+							: '#3f3f46',
 			label: `${formatDuration(s.duration)} · ${s.sentiment || 'unrated'}${s.hasCrashed ? ' · CRASH' : ''}`
 		}));
 	});
 </script>
 
 <svelte:head>
-	<title>{data.project.name} // Playtest Lab | IsItFun</title>
+	<title>{data.project.name} — IsItFun</title>
 </svelte:head>
+
+<svelte:window
+	onkeydown={(e) => {
+		if (e.key === 'Escape' && lightboxPin) {
+			lightboxPin = null;
+		}
+	}}
+/>
 
 <div class="mx-auto w-full max-w-7xl flex-1 px-6 py-8 lg:px-12">
 	<!-- Breadcrumb & Header -->
@@ -297,7 +392,7 @@
 			href={resolve('/(app)/portal/dashboard')}
 			class="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-zinc-500 transition-colors hover:text-zinc-200"
 		>
-			<ArrowLeft class="h-3.5 w-3.5" /> ALL PROJECTS
+			<ArrowLeft class="h-3.5 w-3.5" /> PROJECTS
 		</a>
 
 		<div class="mt-4 flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
@@ -335,29 +430,76 @@
 			</div>
 
 			<div class="flex flex-wrap items-center gap-2.5">
-				<button
-					type="button"
-					onclick={handleCopyMainLink}
-					class="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-700"
-				>
-					{#if copiedPlayLink}
-						<Check class="h-3.5 w-3.5 text-emerald-400" /> Copied Link
-					{:else}
-						<Copy class="h-3.5 w-3.5 text-zinc-500" />
-						{data.requireKey ? 'Copy Invite Link' : 'Copy Public Link'}
-					{/if}
-				</button>
+				{#if canLaunch}
+					<button
+						type="button"
+						onclick={handleCopyMainLink}
+						class="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-2 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-700"
+					>
+						{#if copiedPlayLink}
+							<Check class="h-3.5 w-3.5 text-emerald-400" /> Copied Link
+						{:else}
+							<Copy class="h-3.5 w-3.5 text-zinc-500" />
+							{data.requireKey ? 'Copy Invite Link' : 'Copy Public Link'}
+						{/if}
+					</button>
 
-				<a
-					href="/play/{data.project.id}"
-					target="_blank"
-					rel="external noopener noreferrer"
-					class="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-zinc-950 transition-colors hover:bg-amber-300"
-				>
-					<Play class="h-3.5 w-3.5 fill-current" /> Launch Build
-				</a>
+					<a
+						href="/play/{data.project.id}"
+						target="_blank"
+						rel="external noopener noreferrer"
+						class="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-zinc-950 transition-colors hover:bg-amber-300"
+					>
+						<Play class="h-3.5 w-3.5 fill-current" /> Launch Build
+					</a>
+				{:else}
+					<button
+						type="button"
+						disabled
+						title="Upload a build first"
+						class="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/50 px-4 py-2 text-xs font-semibold text-zinc-600"
+					>
+						<Copy class="h-3.5 w-3.5" /> Copy Link
+					</button>
+
+					<button
+						type="button"
+						onclick={() => selectTab('builds')}
+						class="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-zinc-950 transition-colors hover:bg-amber-300"
+					>
+						<Upload class="h-3.5 w-3.5" /> Upload First Build
+					</button>
+				{/if}
 			</div>
 		</div>
+
+		{#if !canLaunch}
+			<div
+				class="mt-4 grid grid-cols-1 gap-2 rounded-xl border border-zinc-800 bg-zinc-900/50 p-3.5 sm:grid-cols-3"
+			>
+				<div class="flex items-center gap-2.5 text-xs">
+					<span
+						class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-400 font-mono text-[10px] font-bold text-zinc-950"
+						>1</span
+					>
+					<span class="font-medium text-zinc-200">Upload a zipped browser build (.zip)</span>
+				</div>
+				<div class="flex items-center gap-2.5 text-xs text-zinc-400">
+					<span
+						class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-950 font-mono text-[10px] font-bold text-zinc-400"
+						>2</span
+					>
+					<span>Launch build &amp; verify overlay pin capture</span>
+				</div>
+				<div class="flex items-center gap-2.5 text-xs text-zinc-400">
+					<span
+						class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-950 font-mono text-[10px] font-bold text-zinc-400"
+						>3</span
+					>
+					<span>Share playtest link with testers</span>
+				</div>
+			</div>
+		{/if}
 
 		{#if data.requireKey && activeKeys.length === 0}
 			<div
@@ -443,11 +585,13 @@
 		</button>
 	</div>
 
-	<!-- TAB 1: PINS (DEFAULT) -->
+	<!-- TAB 1: PINS -->
 	{#if activeTab === 'pins'}
 		<div class="space-y-6">
 			<!-- Filters Ribbon -->
-			<div class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
+			<div
+				class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-900/60 p-4"
+			>
 				<div class="flex flex-wrap items-center gap-1.5 font-mono text-xs">
 					<span class="mr-1 text-[11px] text-zinc-500 uppercase">Category:</span>
 					{#each ['all', 'bug', 'confusing', 'fun', 'idea'] as cat (cat)}
@@ -480,22 +624,58 @@
 				{/if}
 			</div>
 
-			{#if filteredPins.length === 0}
-				<div class="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/40 py-16 text-center">
-					<Pin class="mx-auto mb-3 h-8 w-8 text-amber-400/60" />
-					<p class="text-sm font-bold text-zinc-200">No pinned moments yet</p>
-					<p class="mx-auto mt-1 max-w-md text-xs text-zinc-500">
-						Launch your build and press <kbd
-							class="rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 font-mono text-[11px] text-zinc-300"
-							>F8</kbd
-						> (or click <strong>Pin Moment</strong> in the bottom-right HUD) to capture canvas
-						screenshots, FPS, and console errors here.
+			{#if !canLaunch && pins.length === 0}
+				<div
+					class="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/40 px-6 py-16 text-center"
+				>
+					<Upload class="mx-auto mb-3 h-7 w-7 text-amber-400/70" />
+					<p class="text-base font-bold text-zinc-100">Upload your first build</p>
+					<p class="mx-auto mt-1.5 max-w-md text-sm text-zinc-400">
+						Once a browser build is uploaded, launch it or share the playtest link to start
+						capturing timestamped screenshot pins here.
 					</p>
+					<button
+						type="button"
+						onclick={() => selectTab('builds')}
+						class="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-zinc-950 hover:bg-amber-300"
+					>
+						<Upload class="h-3.5 w-3.5" /> Go to Builds
+					</button>
+				</div>
+			{:else if pins.length === 0}
+				<div
+					class="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/40 px-6 py-16 text-center"
+				>
+					<Pin class="mx-auto mb-3 h-7 w-7 text-amber-400/70" />
+					<p class="text-base font-bold text-zinc-100">No pins captured yet</p>
+					<p class="mx-auto mt-1.5 max-w-md text-sm text-zinc-400">
+						Launch the live build or share the playtest link. Whenever you or a tester click
+						<strong class="font-semibold text-zinc-200">Pin Moment</strong> in the overlay, the
+						canvas frame, FPS, and recent console logs appear here.
+					</p>
+				</div>
+			{:else if filteredPins.length === 0}
+				<div
+					class="rounded-xl border border-dashed border-zinc-800 bg-zinc-900/40 px-6 py-12 text-center"
+				>
+					<p class="text-sm font-bold text-zinc-200">No pins match the active filters</p>
+					<button
+						type="button"
+						onclick={() => {
+							filterPinCategory = 'all';
+							filterPinBuildId = 'all';
+						}}
+						class="mt-3 rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-1.5 text-xs font-semibold text-zinc-200 hover:border-amber-400"
+					>
+						Reset filters
+					</button>
 				</div>
 			{:else}
 				<div class="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
 					{#each filteredPins as pin (pin.id)}
-						<article class="flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/80">
+						<article
+							class="flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/80"
+						>
 							{#if pin.hasScreenshot}
 								<button
 									type="button"
@@ -542,36 +722,59 @@
 												<span class="text-emerald-400">{pin.fps} FPS</span>
 											{/if}
 											{#if pin.buildVersion}
-												<span class="rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-400">
+												<span
+													class="rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-400"
+												>
 													{pin.buildVersion}
 												</span>
 											{/if}
 										</div>
 
-										<form
-											method="POST"
-											action="?/deletePin"
-											use:enhance={() => {
-												busyAction = `deletePin:${pin.id}`;
-												return async ({ update }) => {
-													busyAction = null;
-													await update();
-												};
-											}}
-										>
-											<input type="hidden" name="pinId" value={pin.id} />
+										<div class="flex items-center gap-1">
 											<button
-												type="submit"
-												disabled={busyAction === `deletePin:${pin.id}`}
-												aria-label="Delete pin"
-												class="rounded p-1 text-zinc-500 hover:bg-rose-500/10 hover:text-rose-400 disabled:opacity-40"
+												type="button"
+												onclick={() => handleCopyPinIssue(pin)}
+												title="Copy Markdown bug report"
+												aria-label="Copy issue"
+												class="inline-flex items-center gap-1 rounded px-1.5 py-1 text-[10px] font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
 											>
-												<Trash2 class="h-3.5 w-3.5" />
+												{#if copiedPinId === pin.id}
+													<Check class="h-3 w-3 text-emerald-400" />
+													<span class="text-emerald-400">Copied</span>
+												{:else}
+													<ClipboardCopy class="h-3 w-3" />
+												{/if}
 											</button>
-										</form>
+
+											<form
+												method="POST"
+												action="?/deletePin"
+												use:enhance={({ cancel }) => {
+													if (!confirm('Delete this playtest pin permanently?')) {
+														cancel();
+														return;
+													}
+													busyAction = `deletePin:${pin.id}`;
+													return async ({ update }) => {
+														busyAction = null;
+														await update();
+													};
+												}}
+											>
+												<input type="hidden" name="pinId" value={pin.id} />
+												<button
+													type="submit"
+													disabled={busyAction === `deletePin:${pin.id}`}
+													aria-label="Delete pin"
+													class="rounded p-1 text-zinc-500 hover:bg-rose-500/10 hover:text-rose-400 disabled:opacity-40"
+												>
+													<Trash2 class="h-3.5 w-3.5" />
+												</button>
+											</form>
+										</div>
 									</div>
 
-									<p class="mt-3 text-xs leading-relaxed text-zinc-200">
+									<p class="mt-3 text-sm leading-relaxed text-zinc-200">
 										{pin.note || 'No tester note provided.'}
 									</p>
 								</div>
@@ -592,15 +795,17 @@
 									</div>
 
 									{#if pin.recentLogs && pin.recentLogs.length > 0}
-										<details class="rounded border border-zinc-800 bg-zinc-950/80 p-2 font-mono text-[10px]">
+										<details
+											class="rounded border border-zinc-800 bg-zinc-950/80 p-2 font-mono text-[10px]"
+										>
 											<summary class="cursor-pointer font-semibold text-rose-300">
 												{pin.recentLogs.length} console err/warn captured
 											</summary>
 											<div class="mt-2 max-h-28 space-y-1 overflow-y-auto text-zinc-400">
 												{#each pin.recentLogs as log, idx (idx)}
-													<div class="truncate">
-														<span class="text-rose-400">{log.event}:</span>
-														{JSON.stringify(log.data || {})}
+													{@const preview = formatLogPreview(log)}
+													<div class="truncate" title={preview}>
+														<span class="text-rose-400">{log.event}</span>{#if preview}: {preview}{/if}
 													</div>
 												{/each}
 											</div>
@@ -619,13 +824,17 @@
 		<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
 			<!-- Upload Dropzone -->
 			<div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-6">
-				<h2 class="text-sm font-bold text-zinc-100">Deploy New Build</h2>
-				<p class="mt-1 text-xs text-zinc-400">
-					Drop a <code class="font-mono text-amber-300">.zip</code> bundle containing <code class="font-mono text-zinc-300">index.html</code>.
+				<h2 class="text-sm font-bold text-zinc-100">Deploy Build</h2>
+				<p class="mt-1 text-sm text-zinc-400">
+					Drop a <code class="font-mono text-xs text-amber-300">.zip</code> bundle containing
+					<code class="font-mono text-xs text-zinc-300">index.html</code>.
 				</p>
 
 				<div class="mt-4">
-					<label for="build-version" class="block font-mono text-[11px] font-semibold text-zinc-400 uppercase">
+					<label
+						for="build-version"
+						class="block font-mono text-[11px] font-semibold text-zinc-400 uppercase"
+					>
 						Version Tag
 					</label>
 					<input
@@ -684,12 +893,16 @@
 				{/if}
 
 				{#if uploadError}
-					<p class="mt-4 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+					<p
+						class="mt-4 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300"
+					>
 						{uploadError}
 					</p>
 				{/if}
 				{#if uploadSuccess}
-					<p class="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+					<p
+						class="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300"
+					>
 						{uploadSuccess}
 					</p>
 				{/if}
@@ -699,20 +912,22 @@
 			<div class="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/70 lg:col-span-2">
 				<div class="border-b border-zinc-800 px-6 py-4">
 					<h2 class="text-sm font-bold text-zinc-100">Build-vs-Build Comparison</h2>
-					<p class="mt-0.5 text-xs text-zinc-400">
-						Compare playtime, % Fun, pins, and crashes across your last 5 builds.
+					<p class="mt-0.5 text-sm text-zinc-400">
+						Compare playtime, % Fun, pins, and crashes against the preceding build.
 					</p>
 				</div>
 
-				{#if !data.buildSummaries || data.buildSummaries.length === 0}
-					<div class="py-16 text-center text-xs text-zinc-500">
-						No builds uploaded yet. Drop a .zip on the left to create v1.
+				{#if buildRows.length === 0}
+					<div class="py-16 text-center text-sm text-zinc-500">
+						No builds uploaded yet. Drop a <code class="font-mono text-xs text-zinc-300">.zip</code> on the left to deploy your first version.
 					</div>
 				{:else}
 					<div class="overflow-x-auto">
 						<table class="w-full text-left text-xs">
 							<thead>
-								<tr class="border-b border-zinc-800 bg-zinc-950/60 font-mono text-[10px] text-zinc-500 uppercase">
+								<tr
+									class="border-b border-zinc-800 bg-zinc-950/60 font-mono text-[10px] text-zinc-500 uppercase"
+								>
 									<th class="px-4 py-3">Build</th>
 									<th class="px-4 py-3">Runs</th>
 									<th class="px-4 py-3">Avg Time</th>
@@ -723,13 +938,15 @@
 								</tr>
 							</thead>
 							<tbody class="divide-y divide-zinc-800/80">
-								{#each data.buildSummaries as bs (bs.buildId)}
+								{#each buildRows as bs (bs.buildId)}
 									<tr class="hover:bg-zinc-950/40">
 										<td class="px-4 py-3.5">
 											<div class="flex items-center gap-2">
 												<span class="font-mono font-bold text-zinc-100">{bs.versionString}</span>
 												{#if bs.isActive}
-													<span class="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300 uppercase">
+													<span
+														class="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-300 uppercase"
+													>
 														LIVE
 													</span>
 												{/if}
@@ -740,14 +957,48 @@
 										</td>
 										<td class="px-4 py-3.5 font-mono text-zinc-200">{bs.sessionCount}</td>
 										<td class="px-4 py-3.5 font-mono text-zinc-300">
-											{formatDuration(bs.avgDurationSec)}
+											<span>{formatDuration(bs.avgDurationSec)}</span>
+											{#if bs.durationDeltaSec !== null && bs.durationDeltaSec !== 0}
+												<span
+													title="vs {bs.prevVersion}"
+													class="ml-1.5 rounded px-1 py-0.5 text-[10px] font-semibold {bs.durationDeltaSec > 0
+														? 'bg-emerald-500/10 text-emerald-300'
+														: 'bg-rose-500/10 text-rose-300'}"
+												>
+													{bs.durationDeltaSec > 0 ? '+' : ''}{bs.durationDeltaSec}s
+												</span>
+											{/if}
 										</td>
 										<td class="px-4 py-3.5 font-mono font-bold text-emerald-400">
-											{bs.funPercent !== null ? `${bs.funPercent}%` : '—'}
+											<span>{bs.funPercent !== null ? `${bs.funPercent}%` : '—'}</span>
+											{#if bs.funDelta !== null && bs.funDelta !== 0}
+												<span
+													title="vs {bs.prevVersion}"
+													class="ml-1.5 rounded px-1 py-0.5 text-[10px] font-semibold {bs.funDelta > 0
+														? 'bg-emerald-500/10 text-emerald-300'
+														: 'bg-rose-500/10 text-rose-300'}"
+												>
+													{bs.funDelta > 0 ? '+' : ''}{bs.funDelta}%
+												</span>
+											{/if}
 										</td>
 										<td class="px-4 py-3.5 font-mono text-amber-400">{bs.pinCount}</td>
-										<td class="px-4 py-3.5 font-mono {bs.crashCount > 0 ? 'text-rose-400 font-bold' : 'text-zinc-500'}">
-											{bs.crashCount}
+										<td
+											class="px-4 py-3.5 font-mono {bs.crashCount > 0
+												? 'font-bold text-rose-400'
+												: 'text-zinc-500'}"
+										>
+											<span>{bs.crashCount}</span>
+											{#if bs.crashDelta !== null && bs.crashDelta !== 0}
+												<span
+													title="vs {bs.prevVersion}"
+													class="ml-1.5 rounded px-1 py-0.5 text-[10px] font-semibold {bs.crashDelta < 0
+														? 'bg-emerald-500/10 text-emerald-300'
+														: 'bg-rose-500/10 text-rose-300'}"
+												>
+													{bs.crashDelta > 0 ? '+' : ''}{bs.crashDelta}
+												</span>
+											{/if}
 										</td>
 										<td class="px-4 py-3.5 text-right">
 											{#if !bs.isActive}
@@ -763,7 +1014,11 @@
 													}}
 												>
 													<input type="hidden" name="buildId" value={bs.buildId} />
-													<input type="hidden" name="totalSizeBytes" value={bs.totalSizeBytes || 0} />
+													<input
+														type="hidden"
+														name="totalSizeBytes"
+														value={bs.totalSizeBytes || 0}
+													/>
 													<button
 														type="submit"
 														disabled={busyAction === `rollback:${bs.buildId}`}
@@ -813,7 +1068,7 @@
 					<div>
 						<h2 class="text-sm font-bold text-zinc-100">Recent Session Durations &amp; Verdicts</h2>
 						<p class="font-mono text-[11px] text-zinc-500">
-							Green = Fun · Amber = Not Fun · Rose = Crashed · Gray = Unrated
+							Emerald = Fun · Slate = Okay · Rose = Not Fun · Red = Crashed · Dim = Unrated
 						</p>
 					</div>
 					<a
@@ -827,7 +1082,9 @@
 				</div>
 
 				{#if sparklineBars.length === 0}
-					<div class="py-6 text-center font-mono text-xs text-zinc-600">No session telemetry yet.</div>
+					<div class="py-6 text-center font-mono text-xs text-zinc-600">
+						No session telemetry yet.
+					</div>
 				{:else}
 					<svg viewBox="0 0 {Math.max(336, sparklineBars.length * 14)} 64" class="h-20 w-full">
 						{#each sparklineBars as bar (bar.id)}
@@ -841,7 +1098,9 @@
 
 			<!-- Session List -->
 			<div class="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/70">
-				<div class="flex flex-col justify-between gap-3 border-b border-zinc-800 px-5 py-4 sm:flex-row sm:items-center">
+				<div
+					class="flex flex-col justify-between gap-3 border-b border-zinc-800 px-5 py-4 sm:flex-row sm:items-center"
+				>
 					<h2 class="text-sm font-bold text-zinc-100">Playtest Sessions</h2>
 					<input
 						type="text"
@@ -852,43 +1111,66 @@
 				</div>
 
 				{#if filteredSessions.length === 0}
-					<div class="py-12 text-center text-xs text-zinc-500">No matching sessions.</div>
+					<div class="py-12 text-center text-sm text-zinc-500">No matching sessions.</div>
 				{:else}
 					<div class="divide-y divide-zinc-800/80">
 						{#each filteredSessions as s (s.id)}
-							<div class="flex flex-col justify-between gap-3 px-5 py-3.5 sm:flex-row sm:items-center">
+							<div
+								class="flex flex-col justify-between gap-3 px-5 py-3.5 sm:flex-row sm:items-center"
+							>
 								<div class="min-w-0">
 									<div class="flex flex-wrap items-center gap-2 font-mono text-xs">
 										<span class="font-bold text-zinc-200">{formatDuration(s.duration)}</span>
 										{#if s.buildVersion}
-											<span class="rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-400">
+											<span
+												class="rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-400"
+											>
 												{s.buildVersion}
 											</span>
 										{/if}
 										{#if s.hasCrashed}
-											<span class="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
+											<span
+												class="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-bold text-rose-300"
+											>
 												CRASHED
 											</span>
 										{:else}
-											<span class="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+											<span
+												class="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300"
+											>
 												STABLE
 											</span>
 										{/if}
 										{#if s.sentiment}
-											<span class="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 uppercase">
-												{s.sentiment}
+											<span
+												class="rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase {s.sentiment === 'fun'
+													? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+													: s.sentiment === 'unfun'
+														? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+														: 'border-zinc-700 bg-zinc-950 text-zinc-300'}"
+											>
+												{s.sentiment === 'neutral'
+													? 'Okay'
+													: s.sentiment === 'unfun'
+														? 'Not Fun'
+														: 'Fun'}
 											</span>
 										{/if}
 										{#if s.avgFps}
 											<span class="text-zinc-400">{Math.round(s.avgFps)} FPS</span>
 										{/if}
-										<span class="text-zinc-500">{s.logCount} logs · {formatDate(s.createdAt)}</span>
+										<span class="text-zinc-500"
+											>{s.logCount} logs · {formatDate(s.createdAt)}</span
+										>
 									</div>
 									{#if s.userComment}
-										<p class="mt-1 text-xs text-zinc-300 italic">“{s.userComment}”</p>
+										<p class="mt-1 text-sm text-zinc-300 italic">“{s.userComment}”</p>
 									{/if}
-									<p class="mt-0.5 truncate font-mono text-[10px] text-zinc-500">
-										{s.browserInfo || 'Unknown UA'}{s.gpuRenderer ? ` · ${s.gpuRenderer}` : ''}
+									<p
+										class="mt-0.5 truncate font-mono text-[11px] text-zinc-500"
+										title={s.browserInfo || ''}
+									>
+										{parseBrowserSummary(s.browserInfo)}{s.gpuRenderer ? ` · ${s.gpuRenderer}` : ''}
 									</p>
 								</div>
 
@@ -903,7 +1185,15 @@
 									>
 										<Terminal class="h-3.5 w-3.5 text-amber-400" /> Logs
 									</button>
-									<form method="POST" action="?/deleteSession" use:enhance>
+									<form
+										method="POST"
+										action="?/deleteSession"
+										use:enhance={({ cancel }) => {
+											if (!confirm('Delete this playtest session and its recorded telemetry?')) {
+												cancel();
+											}
+										}}
+									>
 										<input type="hidden" name="sessionId" value={s.id} />
 										<button
 											type="submit"
@@ -929,7 +1219,7 @@
 					<div class="flex items-start justify-between gap-4">
 						<div>
 							<h2 class="text-sm font-bold text-zinc-100">Access Mode</h2>
-							<p class="mt-1 text-xs text-zinc-400">
+							<p class="mt-1 text-sm text-zinc-400">
 								Toggle between key-protected private playtests and open public URLs. When signed in as
 								the project owner, you bypass keys automatically.
 							</p>
@@ -962,7 +1252,7 @@
 
 				<div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-6">
 					<h2 class="text-sm font-bold text-zinc-100">Share Playtest Link</h2>
-					<p class="mt-1 text-xs text-zinc-400">
+					<p class="mt-1 text-sm text-zinc-400">
 						{data.requireKey
 							? 'Includes ?key= so invited testers launch straight into the build.'
 							: 'Public mode active — anyone with this link can play immediately.'}
@@ -1081,7 +1371,8 @@
 									<td class="py-3 font-semibold text-zinc-200">{ak.name}</td>
 									<td class="py-3">
 										<div class="flex items-center gap-2">
-											<code class="rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 font-mono text-amber-300"
+											<code
+												class="rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 font-mono text-amber-300"
 												>{ak.code}</code
 											>
 											<button
@@ -1130,7 +1421,15 @@
 													<Power class="h-3 w-3" /> {ak.isActive ? 'Pause' : 'Enable'}
 												</button>
 											</form>
-											<form method="POST" action="?/deleteKey" use:enhance>
+											<form
+												method="POST"
+												action="?/deleteKey"
+												use:enhance={({ cancel }) => {
+													if (!confirm(`Delete access key "${ak.name}" (${ak.code})?`)) {
+														cancel();
+													}
+												}}
+											>
 												<input type="hidden" name="keyId" value={ak.id} />
 												<button
 													type="submit"
@@ -1145,7 +1444,7 @@
 								</tr>
 							{:else}
 								<tr>
-									<td colspan="6" class="py-8 text-center text-zinc-500">
+									<td colspan="6" class="py-8 text-center text-sm text-zinc-500">
 										No access keys generated yet.
 									</td>
 								</tr>
@@ -1162,7 +1461,7 @@
 			<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
 				<div class="rounded-xl border border-zinc-800 bg-zinc-900/70 p-6">
 					<h2 class="text-sm font-bold text-zinc-100">Project Name</h2>
-					<p class="mt-1 text-xs text-zinc-400">Rename your playtest project.</p>
+					<p class="mt-1 text-sm text-zinc-400">Rename your playtest project.</p>
 					<form method="POST" action="?/updateProject" class="mt-4 space-y-4" use:enhance>
 						<input
 							name="name"
@@ -1185,11 +1484,16 @@
 						<AlertTriangle class="h-4 w-4" />
 						<h2 class="text-sm font-bold">Danger Zone</h2>
 					</div>
-					<p class="mt-1 text-xs text-rose-200/80">
+					<p class="mt-1 text-sm text-rose-200/80">
 						Permanently deletes all builds, R2 assets, screenshot pins, and sessions. Type
 						<strong class="font-mono text-white">{data.project.name}</strong> to confirm.
 					</p>
-					<form method="POST" action="?/deleteProject" class="mt-4 flex flex-col gap-3 sm:flex-row" use:enhance>
+					<form
+						method="POST"
+						action="?/deleteProject"
+						class="mt-4 flex flex-col gap-3 sm:flex-row"
+						use:enhance
+					>
 						<input
 							type="text"
 							bind:value={deleteConfirmText}
@@ -1208,7 +1512,9 @@
 			</div>
 
 			<details class="rounded-xl border border-zinc-800 bg-zinc-900/50 p-5">
-				<summary class="cursor-pointer font-mono text-xs font-bold text-zinc-300 uppercase hover:text-amber-300">
+				<summary
+					class="cursor-pointer font-mono text-xs font-bold text-zinc-300 uppercase hover:text-amber-300"
+				>
 					Optional: Custom Engine Event SDK (window.IsItFun.log)
 				</summary>
 				<div class="mt-4">
@@ -1223,13 +1529,23 @@
 
 <!-- Screenshot Lightbox Modal -->
 {#if lightboxPin}
+	<!-- svelte-ignore a11y_click_events_have_key_events -->
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
 		class="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/90 p-4 backdrop-blur-sm"
 		role="dialog"
 		aria-modal="true"
+		tabindex="-1"
+		onclick={(e) => {
+			if (e.target === e.currentTarget) lightboxPin = null;
+		}}
 	>
-		<div class="w-full max-w-5xl overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl">
-			<div class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950 px-5 py-3 font-mono text-xs">
+		<div
+			class="w-full max-w-5xl overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl"
+		>
+			<div
+				class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950 px-5 py-3 font-mono text-xs"
+			>
 				<div class="flex items-center gap-3">
 					<span class="font-bold text-amber-400 uppercase">{lightboxPin.category}</span>
 					<span class="text-zinc-300">{formatElapsed(lightboxPin.elapsedSec)}</span>
@@ -1257,7 +1573,7 @@
 				/>
 			</div>
 			{#if lightboxPin.note}
-				<div class="border-t border-zinc-800 bg-zinc-950 px-5 py-3 text-xs text-zinc-200">
+				<div class="border-t border-zinc-800 bg-zinc-950 px-5 py-3 text-sm text-zinc-200">
 					{lightboxPin.note}
 				</div>
 			{/if}

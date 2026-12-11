@@ -9,16 +9,18 @@ describe('CreateProjectModal.svelte', () => {
 
 		const heading = page.getByRole('heading', { level: 3 });
 		await expect.element(heading).toBeInTheDocument();
-		await expect.element(heading).toHaveTextContent('Create New Playtest');
+		await expect.element(heading).toHaveTextContent('New Project');
 	});
 
-	it('renders project name input and access key protection info', async () => {
+	it('renders project name input and both access mode options', async () => {
 		render(CreateProjectModal, { show: true });
 
-		const input = page.getByPlaceholder('e.g. My Amazing Platformer');
+		const input = page.getByPlaceholder('e.g. Neon Drift Prototype');
 		await expect.element(input).toBeInTheDocument();
 
-		const bannerHeading = page.getByText('Access Key Protection');
-		await expect.element(bannerHeading).toBeInTheDocument();
+		const keyGatedOption = page.getByText('Key-gated');
+		const publicOption = page.getByText('Public link');
+		await expect.element(keyGatedOption).toBeInTheDocument();
+		await expect.element(publicOption).toBeInTheDocument();
 	});
 });

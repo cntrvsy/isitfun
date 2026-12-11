@@ -32,14 +32,15 @@ export const actions: Actions = {
 
 		const formData = await request.formData();
 		const name = String(formData.get('name') || '').trim();
+		const accessMode = formData.get('accessMode') === 'public' ? 'public' : 'key_gated';
 
-		const parsed = v.safeParse(CreateProjectSchema, { name });
+		const parsed = v.safeParse(CreateProjectSchema, { name, accessMode });
 		if (!parsed.success) {
 			return fail(400, { error: parsed.issues[0]?.message || 'Project name is required' });
 		}
 
 		const res = await locals.api.v1.projects.$post({
-			json: { name: parsed.output.name }
+			json: { name: parsed.output.name, accessMode: parsed.output.accessMode }
 		});
 
 		if (!res.ok) {
@@ -48,7 +49,7 @@ export const actions: Actions = {
 		}
 
 		const json = await res.json();
-		return { success: true, projectId: json.projectId };
+		throw redirect(303, `/portal/projects/${json.projectId}?tab=builds`);
 	},
 
 	deleteProject: async ({ request, locals }) => {

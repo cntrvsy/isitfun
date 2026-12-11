@@ -98,7 +98,8 @@ export function validateAccessKey<
 }
 
 export const CreateProjectSchema = v.object({
-	name: v.pipe(v.string(), v.nonEmpty('Project name is required'))
+	name: v.pipe(v.string(), v.nonEmpty('Project name is required')),
+	accessMode: v.optional(v.picklist(['key_gated', 'public']), 'key_gated')
 });
 
 export const UpdateProjectSchema = v.object({

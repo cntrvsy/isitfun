@@ -1,25 +1,52 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { X, KeyRound, AlertCircle } from '@lucide/svelte';
+	import { X, Lock, Globe, AlertCircle } from '@lucide/svelte';
 
 	let { show = $bindable(false) } = $props<{ show?: boolean }>();
 	let errorMessage = $state<string | null>(null);
 	let isSubmitting = $state(false);
+	let accessMode = $state<'key_gated' | 'public'>('key_gated');
+
+	function closeModal() {
+		show = false;
+		errorMessage = null;
+		accessMode = 'key_gated';
+	}
 </script>
 
+<svelte:window
+	onkeydown={(e) => {
+		if (show && e.key === 'Escape') {
+			closeModal();
+		}
+	}}
+/>
+
 {#if show}
+	<!-- svelte-ignore a11y_click_events_have_key_events -->
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="create-project-title"
+		tabindex="-1"
+		onclick={(e) => {
+			if (e.target === e.currentTarget) closeModal();
+		}}
 		class="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/80 p-4 backdrop-blur-sm"
 	>
-		<div class="relative w-full max-w-lg overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl">
-			<header class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/70 px-6 py-4">
-				<h3 class="text-sm font-bold tracking-tight text-zinc-100">Create New Playtest</h3>
+		<div
+			class="relative w-full max-w-lg overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl"
+		>
+			<header
+				class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/70 px-6 py-4"
+			>
+				<h3 id="create-project-title" class="text-sm font-bold tracking-tight text-zinc-100">
+					New Project
+				</h3>
 				<button
 					type="button"
-					onclick={() => {
-						show = false;
-						errorMessage = null;
-					}}
+					onclick={closeModal}
 					class="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
 					aria-label="Close modal"
 				>
@@ -41,7 +68,7 @@
 									? String(result.data.error)
 									: null) || 'Failed to create project.';
 						} else if (result.type === 'success' || result.type === 'redirect') {
-							show = false;
+							closeModal();
 							formElement.reset();
 						}
 						await update();
@@ -69,32 +96,69 @@
 						id="project-name"
 						name="name"
 						type="text"
-						placeholder="e.g. My Amazing Platformer"
-						class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-xs text-zinc-100 placeholder-zinc-600 focus:border-amber-400 focus:ring-0 focus:outline-none"
+						placeholder="e.g. Neon Drift Prototype"
+						class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-600 focus:border-amber-400 focus:ring-0 focus:outline-none"
 						required
 					/>
 				</div>
 
-				<div class="rounded-lg border border-zinc-800 bg-zinc-950/70 p-4">
-					<div class="flex items-start gap-3">
-						<KeyRound class="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-						<div>
-							<span class="block text-xs font-bold text-zinc-200">Access Key Protection</span>
-							<span class="mt-0.5 block text-[11px] leading-relaxed text-zinc-400">
-								A default playtest access key (100 uses) is generated automatically. Switch to Public
-								mode or mint wave keys anytime inside the project lab.
-							</span>
-						</div>
+				<fieldset class="space-y-2">
+					<legend
+						class="font-mono text-[11px] font-semibold tracking-wider text-zinc-400 uppercase"
+					>
+						Access Mode
+					</legend>
+					<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+						<label
+							class="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3.5 transition-colors {accessMode === 'key_gated'
+								? 'border-amber-400/60 bg-amber-500/10'
+								: 'border-zinc-800 bg-zinc-950/70 hover:border-zinc-700'}"
+						>
+							<input
+								type="radio"
+								name="accessMode"
+								value="key_gated"
+								bind:group={accessMode}
+								class="mt-0.5 text-amber-400 focus:ring-amber-400"
+							/>
+							<div>
+								<span class="flex items-center gap-1.5 text-xs font-bold text-zinc-100">
+									<Lock class="h-3.5 w-3.5 text-amber-400" /> Key-gated
+								</span>
+								<span class="mt-1 block text-[11px] leading-relaxed text-zinc-400">
+									Generates a 100-use invite key automatically.
+								</span>
+							</div>
+						</label>
+
+						<label
+							class="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3.5 transition-colors {accessMode === 'public'
+								? 'border-emerald-400/60 bg-emerald-500/10'
+								: 'border-zinc-800 bg-zinc-950/70 hover:border-zinc-700'}"
+						>
+							<input
+								type="radio"
+								name="accessMode"
+								value="public"
+								bind:group={accessMode}
+								class="mt-0.5 text-emerald-400 focus:ring-emerald-400"
+							/>
+							<div>
+								<span class="flex items-center gap-1.5 text-xs font-bold text-zinc-100">
+									<Globe class="h-3.5 w-3.5 text-emerald-400" /> Public link
+								</span>
+								<span class="mt-1 block text-[11px] leading-relaxed text-zinc-400">
+									Anyone with the playtest URL can launch immediately.
+								</span>
+							</div>
+						</label>
 					</div>
-				</div>
+				</fieldset>
 
 				<footer class="flex items-center justify-end gap-2 border-t border-zinc-800 pt-4">
 					<button
 						type="button"
-						onclick={() => {
-							show = false;
-							errorMessage = null;
-						}}
+						onclick={closeModal}
 						class="rounded-lg px-4 py-2 text-xs font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
 					>
 						Cancel

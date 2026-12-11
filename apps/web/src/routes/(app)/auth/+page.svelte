@@ -27,34 +27,35 @@
 </script>
 
 <svelte:head>
-	<title>Sign In | IsItFun Lab</title>
+	<title>Sign in — IsItFun</title>
 	<meta
 		name="description"
-		content="Sign in to the IsItFun Playtest Lab to upload WebGL builds and review timestamped playtest pins."
+		content="Sign in to IsItFun to upload browser builds, collect screenshot pins, and compare versions."
 	/>
 </svelte:head>
 
 <div class="flex min-h-[85vh] flex-col items-center justify-center p-6">
 	<div class="w-full max-w-md overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/90 shadow-2xl">
 		<div class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/70 px-6 py-3">
-			<span class="font-mono text-[11px] font-bold tracking-wider text-zinc-400 uppercase"
-				>ISITFUN // AUTH</span
-			>
-			<span class="inline-flex items-center gap-1.5 font-mono text-[10px] text-emerald-400">
-				<span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span> FREE BETA
+			<div class="flex items-center gap-2.5">
+				<span
+					class="flex h-6 w-6 items-center justify-center rounded-md border border-amber-500/30 bg-amber-500/10"
+					aria-hidden="true"
+				>
+					<span class="h-2 w-2 rounded-xs bg-amber-400"></span>
+				</span>
+				<span class="text-xs font-bold tracking-tight text-zinc-100">IsItFun</span>
+			</div>
+			<span class="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-400">
+				Beta
 			</span>
 		</div>
 
 		<div class="space-y-6 px-6 py-8 sm:px-8">
 			<div class="space-y-2 text-center">
-				<div
-					class="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 font-mono text-sm font-black text-amber-400"
-				>
-					LAB
-				</div>
-				<h1 class="text-2xl font-extrabold tracking-tight text-zinc-100">Enter Playtest Lab</h1>
-				<p class="text-xs text-zinc-400">
-					Drop WebGL builds. Capture F8 screenshot pins. Diff versions.
+				<h1 class="text-2xl font-extrabold tracking-tight text-zinc-100">Sign in to IsItFun</h1>
+				<p class="text-sm text-zinc-400">
+					Upload browser builds, collect screenshot pins, and compare versions.
 				</p>
 			</div>
 
@@ -122,6 +123,10 @@
 					{/if}
 					<span>Continue with Google</span>
 				</button>
+
+				<p class="pt-1 text-center font-mono text-[11px] text-zinc-500">
+					Open beta · No credit card required.
+				</p>
 			</div>
 
 			{#if import.meta.env.DEV && data.isDev}

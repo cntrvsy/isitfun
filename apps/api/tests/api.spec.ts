@@ -3,26 +3,50 @@ import { signSession } from '@isitfun/shared';
 import app from '../src/index';
 import { injectPlayOverlay } from '../src/routes/games/play';
 
+vi.mock('../src/lib/auth', () => ({
+	getAuth: () => ({
+		api: {
+			getSession: async ({ headers }: { headers: Headers }) => {
+				const uid = headers.get('x-test-user-id');
+				if (!uid) return null;
+				return {
+					user: {
+						id: uid,
+						email: `${uid}@test.local`,
+						name: 'Test Dev',
+						role: 'game_developer'
+					},
+					session: { id: `sess_${uid}`, userId: uid }
+				};
+			}
+		}
+	})
+}));
+
 describe('IsItFun Hono API Service', () => {
 	function createMockEnv(projectRows: Array<Record<string, unknown>> = [{ id: 'proj_1' }]) {
 		const insertedValues: unknown[] = [];
+		const sqlLog: string[] = [];
 		const r2Put = vi.fn(async () => {});
 
 		const env = {
 			BETTER_AUTH_SECRET: 'test-better-auth-secret-1234567890',
 			BETTER_AUTH_URL: 'https://isitfun.frstudios.co.ke',
 			DB: {
-				prepare: vi.fn(() => ({
-					bind: vi.fn(() => ({
-						run: vi.fn(async () => {
-							insertedValues.push(true);
-							return { success: true };
-						}),
-						all: vi.fn(async () => ({ results: [] })),
-						first: vi.fn(async () => projectRows[0] ?? null),
-						raw: vi.fn(async () => projectRows.map((r) => Object.values(r)))
-					}))
-				}))
+				prepare: vi.fn((query: string) => {
+					sqlLog.push(query);
+					return {
+						bind: vi.fn(() => ({
+							run: vi.fn(async () => {
+								insertedValues.push(query);
+								return { success: true };
+							}),
+							all: vi.fn(async () => ({ results: [] })),
+							first: vi.fn(async () => projectRows[0] ?? null),
+							raw: vi.fn(async () => projectRows.map((r) => Object.values(r)))
+						}))
+					};
+				})
 			},
 			GAMES_BUCKET: {
 				get: vi.fn(async () => null),
@@ -38,7 +62,7 @@ describe('IsItFun Hono API Service', () => {
 			}
 		};
 
-		return { env, insertedValues, r2Put };
+		return { env, insertedValues, sqlLog, r2Put };
 	}
 
 	it('GET /v1/health returns ok status and timestamp', async () => {
@@ -197,6 +221,40 @@ describe('IsItFun Hono API Service', () => {
 		const data = (await res.json()) as { valid: boolean; reason: string };
 		expect(data.valid).toBe(false);
 		expect(data.reason).toBe('missing_password');
+	});
+
+	it('POST /v1/projects with accessMode="public" creates a project with defaultKey: null and requireKey: false', async () => {
+		const { env, sqlLog } = createMockEnv([{ id: 'proj_pub', userId: 'user_1', name: 'Public Proto', createdAt: new Date() }]);
+
+		const createReq = new Request('http://localhost/v1/projects', {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				'x-test-user-id': 'user_1'
+			},
+			body: JSON.stringify({ name: 'Public Proto', accessMode: 'public' })
+		});
+		const createRes = await app.request(createReq, {}, env as any);
+		expect(createRes.status).toBe(201);
+		const created = (await createRes.json()) as {
+			success: boolean;
+			projectId: string;
+			defaultKey: string | null;
+		};
+		expect(created.success).toBe(true);
+		expect(created.defaultKey).toBeNull();
+		expect(sqlLog.some((q) => q.includes('insert into "projects"'))).toBe(true);
+		expect(sqlLog.some((q) => q.includes('project_access_keys'))).toBe(false);
+
+		const getReq = new Request('http://localhost/v1/projects/proj_pub', {
+			method: 'GET',
+			headers: { 'x-test-user-id': 'user_1' }
+		});
+		const getRes = await app.request(getReq, {}, env as any);
+		expect(getRes.status).toBe(200);
+		const detail = (await getRes.json()) as { requireKey: boolean; defaultKey: string | null };
+		expect(detail.requireKey).toBe(false);
+		expect(detail.defaultKey).toBeNull();
 	});
 
 	it('Guarded endpoints return 401 Unauthorized for unauthenticated requests', async () => {

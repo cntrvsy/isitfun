@@ -24,6 +24,8 @@
 	let { project }: Props = $props();
 
 	const isKeyGated = $derived(project.requireKey ?? Boolean(project.defaultKey));
+	const hasBuild = $derived(Boolean(project.activeBuildVersion));
+	const crashCount = $derived(project.stats?.crashCount ?? 0);
 	const projectConsoleHref = $derived(resolve('/(app)/portal/projects/[id]', { id: project.id }));
 
 	let isDeleting = $state(false);
@@ -57,15 +59,26 @@
 						{project.name}
 					</a>
 				</h3>
-				<div class="mt-1 flex items-center gap-2 font-mono text-[11px] text-zinc-500">
+				<div class="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] text-zinc-500">
 					<span>{project.id}</span>
 					{#if project.activeBuildVersion}
-						<span class="rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-300">
+						<span
+							class="rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-300"
+						>
 							{project.activeBuildVersion}
 						</span>
 					{:else}
-						<span class="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-500">
+						<span
+							class="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 text-[10px] text-zinc-500"
+						>
 							NO BUILD
+						</span>
+					{/if}
+					{#if crashCount > 0}
+						<span
+							class="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300"
+						>
+							{crashCount} crash{crashCount === 1 ? '' : 'es'}
 						</span>
 					{/if}
 				</div>
@@ -90,7 +103,9 @@
 		<div class="mb-5 grid grid-cols-3 gap-2">
 			<div class="rounded-lg border border-zinc-800/80 bg-zinc-950/70 p-2.5">
 				<span class="block font-mono text-[10px] text-zinc-500 uppercase">Pins</span>
-				<span class="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-bold text-amber-400">
+				<span
+					class="mt-0.5 inline-flex items-center gap-1 font-mono text-sm font-bold text-amber-400"
+				>
 					<Pin class="h-3 w-3" />
 					{project.stats?.totalPins ?? 0}
 				</span>
@@ -114,30 +129,45 @@
 
 	<div class="flex items-center justify-between gap-2 border-t border-zinc-800/80 pt-3.5">
 		<div class="flex flex-wrap items-center gap-1.5">
-			<a
-				href={projectConsoleHref}
-				class="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-zinc-950 transition-colors hover:bg-amber-300"
-			>
-				Open Lab <ArrowUpRight class="h-3.5 w-3.5" />
-			</a>
-			<a
-				href="{projectConsoleHref}?tab=builds"
-				class="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs font-semibold text-zinc-300 hover:border-zinc-700 hover:text-zinc-100"
-			>
-				<Upload class="h-3 w-3" /> Drop .zip
-			</a>
-			<button
-				type="button"
-				onclick={handleCopy}
-				class="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs font-semibold text-zinc-300 hover:border-zinc-700 hover:text-zinc-100"
-				aria-label="Copy playtest link"
-			>
-				{#if isCopied}
-					<Check class="h-3 w-3 text-emerald-400" /> Copied
-				{:else}
-					<Copy class="h-3 w-3 text-zinc-500" /> Link
-				{/if}
-			</button>
+			{#if !hasBuild}
+				<a
+					href="{projectConsoleHref}?tab=builds"
+					class="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-zinc-950 transition-colors hover:bg-amber-300"
+				>
+					<Upload class="h-3.5 w-3.5" /> Upload .zip
+				</a>
+				<a
+					href={projectConsoleHref}
+					class="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs font-semibold text-zinc-300 hover:border-zinc-700 hover:text-zinc-100"
+				>
+					Open <ArrowUpRight class="h-3.5 w-3.5" />
+				</a>
+			{:else}
+				<a
+					href={projectConsoleHref}
+					class="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-zinc-950 transition-colors hover:bg-amber-300"
+				>
+					Open <ArrowUpRight class="h-3.5 w-3.5" />
+				</a>
+				<a
+					href="{projectConsoleHref}?tab=builds"
+					class="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs font-semibold text-zinc-300 hover:border-zinc-700 hover:text-zinc-100"
+				>
+					<Upload class="h-3 w-3" /> Builds
+				</a>
+				<button
+					type="button"
+					onclick={handleCopy}
+					class="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs font-semibold text-zinc-300 hover:border-zinc-700 hover:text-zinc-100"
+					aria-label="Copy playtest link"
+				>
+					{#if isCopied}
+						<Check class="h-3 w-3 text-emerald-400" /> Copied
+					{:else}
+						<Copy class="h-3 w-3 text-zinc-500" /> Link
+					{/if}
+				</button>
+			{/if}
 		</div>
 
 		<form
