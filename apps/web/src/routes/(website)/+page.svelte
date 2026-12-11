@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import Footer from '#lib/components/Footer.svelte';
-	import { ArrowRight, Pin, Layers, GitCompare, Terminal, Sparkles } from '@lucide/svelte';
+	import { ArrowRight, Pin, Terminal, Check } from '@lucide/svelte';
 
 	interface DemoPin {
 		id: string;
@@ -30,6 +30,12 @@
 		const m = Math.floor(sec / 60);
 		const s = sec % 60;
 		return `T+${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+	}
+
+	function formatVerdictLabel(sentiment: DemoVerdict['sentiment']): string {
+		if (sentiment === 'fun') return 'Fun';
+		if (sentiment === 'neutral') return 'Okay';
+		return 'Not Fun';
 	}
 
 	onMount(() => {
@@ -67,105 +73,124 @@
 </script>
 
 <svelte:head>
-	<title>IsItFun — Zero-SDK WebGL Playtest Lab</title>
+	<title>IsItFun — Browser Playtest Links, Bug Pins & Build Diffs</title>
 	<meta
 		name="description"
-		content="Drop a WebGL build, send a link, and get timestamped canvas screenshot pins, FPS snapshots, and build-vs-build Fun diffs with zero SDK code."
+		content="Upload a zipped browser build, share one link, and let testers pin exact screenshots, timestamps, FPS, and console errors—with no SDK setup and no tester accounts."
 	/>
 </svelte:head>
 
 <div class="flex min-h-screen flex-col text-zinc-100">
 	<!-- Top Navigation -->
-	<header class="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md">
-		<div class="mx-auto flex max-w-7xl items-center justify-between px-6 py-3.5 lg:px-12">
+	<header class="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur-md">
+		<div class="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5 lg:px-8">
 			<div class="flex items-center gap-3">
-				<div
-					class="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 font-mono text-[11px] font-black text-amber-400"
-				>
-					LAB
-				</div>
-				<span class="text-sm font-bold tracking-tight text-zinc-100">IsItFun</span>
+				<a href={resolve('/(website)')} class="flex items-center gap-2.5">
+					<span
+						class="flex h-7 w-7 items-center justify-center rounded-md border border-amber-500/30 bg-amber-500/10"
+						aria-hidden="true"
+					>
+						<span class="h-2.5 w-2.5 rounded-xs bg-amber-400"></span>
+					</span>
+					<span class="text-sm font-bold tracking-tight text-zinc-100">IsItFun</span>
+				</a>
 				<span
-					class="hidden rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-300 uppercase sm:inline-block"
+					class="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-400"
 				>
-					Free Public Beta
+					Beta
 				</span>
 			</div>
 
-			<div class="flex items-center gap-4">
+			<nav class="flex items-center gap-6">
 				<a
 					href="#sandbox"
-					class="hidden text-xs font-semibold text-zinc-400 transition-colors hover:text-zinc-100 sm:inline-block"
+					class="hidden text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-100 sm:inline-block"
 				>
-					Live Demo
+					Sandbox
 				</a>
 				<a
 					href="#workflow"
-					class="hidden text-xs font-semibold text-zinc-400 transition-colors hover:text-zinc-100 sm:inline-block"
+					class="hidden text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-100 sm:inline-block"
 				>
-					How It Works
+					Workflow
+				</a>
+				<a
+					href="#testers"
+					class="hidden text-sm font-medium text-zinc-400 transition-colors hover:text-zinc-100 sm:inline-block"
+				>
+					For Testers
 				</a>
 				<a
 					href={resolve('/(app)/auth')}
-					class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-zinc-950 transition-colors hover:bg-amber-300"
+					class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-400 px-3.5 py-2 text-xs font-bold text-zinc-950 transition-colors hover:bg-amber-300"
 				>
-					Open Lab <ArrowRight class="h-3.5 w-3.5" />
+					Sign in <ArrowRight class="h-3.5 w-3.5" />
 				</a>
-			</div>
+			</nav>
 		</div>
 	</header>
 
-	<!-- Hero + Live Playable Sandbox -->
-	<section id="sandbox" class="border-b border-zinc-800/80 px-6 py-14 md:py-20 lg:px-12">
-		<div class="mx-auto max-w-7xl">
-			<div class="mx-auto mb-12 max-w-3xl text-center">
-				<div
-					class="mb-4 inline-flex items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900/90 px-3 py-1 font-mono text-[11px] font-semibold text-amber-300"
-				>
-					<span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-					FR STUDIOS // ZERO-SDK PLAYTEST LAB
-				</div>
-
-				<h1
-					class="text-4xl font-extrabold tracking-tight text-zinc-100 sm:text-5xl md:text-6xl"
-				>
-					Drop a WebGL build. Pin what&apos;s broken or fun.
-				</h1>
-
-				<p class="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-zinc-400 sm:text-base">
-					No SDK setup. No corporate analytics bloat. Upload a <code
-						class="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-xs text-amber-300">.zip</code
-					>, send a link, and let testers hit <kbd
-						class="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-xs text-zinc-200"
-						>F8</kbd
-					> to capture canvas screenshots, timestamps, FPS, and errors directly into your lab.
+	<!-- Hero -->
+	<section class="px-6 pt-14 pb-10 md:pt-20 md:pb-12 lg:px-8">
+		<div class="mx-auto max-w-6xl">
+			<div class="max-w-3xl">
+				<p class="font-mono text-xs font-medium tracking-wide text-amber-400">
+					Browser playtesting for HTML5 &amp; WebGL builds
 				</p>
 
-				<div class="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
+				<h1
+					class="mt-3 text-3xl font-extrabold tracking-tight text-zinc-100 sm:text-5xl sm:leading-[1.1]"
+				>
+					Playtest links with built-in bug pins and build diffs.
+				</h1>
+
+				<p class="mt-5 max-w-2xl text-base leading-relaxed text-zinc-400">
+					Upload a zipped browser build, share one link, and let testers pin exact screenshots,
+					timestamps, FPS, and console errors—with no SDK setup and no tester accounts.
+				</p>
+
+				<div class="mt-7 flex flex-wrap items-center gap-3">
 					<a
 						href={resolve('/(app)/auth')}
-						class="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-400 px-6 py-3 text-xs font-bold text-zinc-950 transition-colors hover:bg-amber-300"
+						class="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-400 px-5 py-2.5 text-sm font-bold text-zinc-950 transition-colors hover:bg-amber-300"
 					>
-						Upload Your Build Free <ArrowRight class="h-4 w-4" />
+						Start a playtest <ArrowRight class="h-4 w-4" />
 					</a>
-					<span class="font-mono text-xs text-zinc-500">
-						Try pressing <span class="text-zinc-300">F8</span> inside the live sandbox below ↓
-					</span>
+					<a
+						href="#sandbox"
+						class="inline-flex items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-zinc-800/80"
+					>
+						Try the live sandbox
+					</a>
+				</div>
+
+				<div
+					class="mt-7 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-xs text-zinc-500"
+				>
+					<span>Unity · Godot · Phaser · Three.js · HTML5</span>
+					<span class="text-zinc-700" aria-hidden="true">/</span>
+					<span>No tester sign-up</span>
+					<span class="text-zinc-700" aria-hidden="true">/</span>
+					<span>Open beta</span>
 				</div>
 			</div>
+		</div>
+	</section>
 
-			<!-- Side-by-Side Live Demo & Real-Time Pin Feed -->
-			<div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
-				<!-- Left: Real /play/demo Iframe -->
+	<!-- Side-by-Side Interactive Sandbox & Session Output -->
+	<section id="sandbox" class="border-b border-zinc-800/80 px-6 pb-16 lg:px-8">
+		<div class="mx-auto max-w-6xl">
+			<div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+				<!-- Left: /play/demo Viewport -->
 				<div
-					class="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl lg:col-span-7"
+					class="flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/90 lg:col-span-7 lg:h-[460px]"
 				>
 					<div
-						class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/90 px-4 py-2.5 font-mono text-[11px]"
+						class="flex h-10 shrink-0 items-center justify-between border-b border-zinc-800 bg-zinc-950 px-4 font-mono text-[11px]"
 					>
 						<div class="flex items-center gap-2">
 							<span class="h-2 w-2 rounded-full bg-emerald-400"></span>
-							<span class="font-bold text-zinc-200">SANDBOX // /play/demo</span>
+							<span class="font-semibold text-zinc-300">play/demo</span>
 						</div>
 						<div class="flex items-center gap-3 text-zinc-400">
 							<span>{formatElapsed(liveElapsed)}</span>
@@ -175,50 +200,64 @@
 					<iframe
 						src="/play/demo"
 						title="IsItFun Live Playtest Sandbox"
-						class="h-[440px] w-full border-0 bg-zinc-950"
+						class="h-[420px] w-full flex-1 border-0 bg-zinc-950"
 					></iframe>
 				</div>
 
-				<!-- Right: Real-Time Pin & Verdict Feed -->
+				<!-- Right: Live Session Output -->
 				<div
-					class="flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/80 lg:col-span-5"
+					class="flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/70 lg:col-span-5 lg:h-[460px]"
 				>
 					<div
-						class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/80 px-4 py-2.5 font-mono text-[11px]"
+						class="flex h-10 shrink-0 items-center justify-between border-b border-zinc-800 bg-zinc-950 px-4 font-mono text-[11px]"
 					>
-						<span class="inline-flex items-center gap-1.5 font-bold text-amber-400">
-							<Terminal class="h-3.5 w-3.5" /> LIVE DEVKIT FEED
+						<span class="inline-flex items-center gap-1.5 font-semibold text-zinc-200">
+							<Terminal class="h-3.5 w-3.5 text-amber-400" /> Session Output
 						</span>
-						<span class="text-zinc-500">{demoPins.length} pins · {liveErrors} err</span>
+						<span class="text-zinc-400">{demoPins.length} pins · {liveErrors} errors</span>
 					</div>
 
 					<div class="flex-1 space-y-3 overflow-y-auto p-4">
 						{#if latestVerdict}
 							<div
-								class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 font-mono text-xs"
+								class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm"
 							>
-								<div class="flex items-center justify-between text-emerald-300">
-									<span class="font-bold uppercase">Verdict Received: {latestVerdict.sentiment}</span>
-									<Sparkles class="h-3.5 w-3.5" />
+								<div
+									class="flex items-center justify-between font-mono text-[11px] font-semibold text-emerald-300"
+								>
+									<span>Verdict · {formatVerdictLabel(latestVerdict.sentiment)}</span>
+									<span class="text-emerald-400">Recorded</span>
 								</div>
 								{#if latestVerdict.comment}
-									<p class="mt-1.5 font-sans text-xs text-zinc-200">“{latestVerdict.comment}”</p>
+									<p class="mt-1.5 text-sm text-zinc-200">“{latestVerdict.comment}”</p>
 								{/if}
 							</div>
 						{/if}
 
 						{#if demoPins.length === 0}
 							<div
-								class="flex h-full min-h-[340px] flex-col items-center justify-center rounded-lg border border-dashed border-zinc-800 bg-zinc-950/50 p-6 text-center"
+								class="flex h-full min-h-[300px] flex-col justify-center rounded-lg border border-dashed border-zinc-800 bg-zinc-950/50 p-6"
 							>
-								<Pin class="mb-3 h-7 w-7 text-amber-400/70" />
-								<p class="text-xs font-bold text-zinc-200">Waiting for your first Pin</p>
-								<p class="mt-1.5 max-w-xs text-xs leading-relaxed text-zinc-500">
-									Click inside the Ping Pong canvas and hit <strong class="text-amber-300"
-										>Pin Moment (F8)</strong
-									> or <strong class="text-zinc-300">Verdict</strong> in the bottom-right HUD to
-									watch screenshots &amp; telemetry appear here instantly.
-								</p>
+								<div class="mb-3 flex items-center gap-2">
+									<Pin class="h-4 w-4 text-amber-400" />
+									<span class="text-sm font-semibold text-zinc-200">Live capture preview</span>
+								</div>
+								<ol class="space-y-2.5 text-sm leading-relaxed text-zinc-400">
+									<li>
+										<span class="font-mono text-xs text-zinc-500">1.</span> Click
+										<strong class="font-semibold text-zinc-200">Start Demo</strong> in the sandbox
+										(optional: click
+										<strong class="font-semibold text-zinc-200">Simulate Error</strong> to trigger a
+										runtime log).
+									</li>
+									<li>
+										<span class="font-mono text-xs text-zinc-500">2.</span> Click
+										<strong class="font-semibold text-amber-300">Pin Moment</strong> (or
+										<strong class="font-semibold text-zinc-200">Verdict</strong>) in the
+										bottom-right overlay to see the captured canvas frame, FPS, and errors appear
+										here immediately.
+									</li>
+								</ol>
 							</div>
 						{:else}
 							{#each demoPins as pin (pin.id)}
@@ -230,25 +269,34 @@
 											class="h-36 w-full border-b border-zinc-800 bg-black object-contain"
 										/>
 									{/if}
-									<div class="p-3">
-										<div class="flex items-center justify-between font-mono text-[11px]">
-											<span
-												class="rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase {pin.category === 'bug'
-													? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-													: pin.category === 'fun'
-														? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-														: pin.category === 'idea'
-															? 'border-sky-500/30 bg-sky-500/10 text-sky-300'
-															: 'border-amber-500/30 bg-amber-500/10 text-amber-300'}"
-											>
-												{pin.category}
-											</span>
+									<div class="p-3.5">
+										<div class="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+											<div class="flex items-center gap-2">
+												<span
+													class="rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase {pin.category === 'bug'
+														? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+														: pin.category === 'fun'
+															? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+															: pin.category === 'idea'
+																? 'border-sky-500/30 bg-sky-500/10 text-sky-300'
+																: 'border-amber-500/30 bg-amber-500/10 text-amber-300'}"
+												>
+													{pin.category}
+												</span>
+												{#if pin.recentLogsCount > 0}
+													<span
+														class="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300"
+													>
+														{pin.recentLogsCount} logs
+													</span>
+												{/if}
+											</div>
 											<span class="text-zinc-400">
 												{formatElapsed(pin.elapsedSec)} · {pin.fps} FPS
 											</span>
 										</div>
-										<p class="mt-2 text-xs text-zinc-200">
-											{pin.note || 'Moment pinned with zero-SDK canvas snapshot.'}
+										<p class="mt-2 text-sm text-zinc-200">
+											{pin.note || 'Moment pinned without a text note.'}
 										</p>
 									</div>
 								</div>
@@ -260,51 +308,135 @@
 		</div>
 	</section>
 
-	<!-- 3-Step Workflow -->
-	<section id="workflow" class="px-6 py-16 lg:px-12">
-		<div class="mx-auto max-w-7xl">
-			<div class="grid grid-cols-1 gap-6 md:grid-cols-3">
+	<!-- Workflow -->
+	<section id="workflow" class="border-b border-zinc-800/80 px-6 py-16 lg:px-8">
+		<div class="mx-auto max-w-6xl">
+			<div class="mb-10 max-w-2xl">
+				<p class="font-mono text-xs font-semibold tracking-wider text-zinc-500 uppercase">
+					Workflow
+				</p>
+				<h2 class="mt-2 text-2xl font-bold tracking-tight text-zinc-100 sm:text-3xl">
+					Built around the loop between patches.
+				</h2>
+			</div>
+
+			<div class="grid grid-cols-1 gap-5 md:grid-cols-3">
 				<div class="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
-					<div
-						class="mb-4 flex h-9 w-9 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-400"
-					>
-						<Layers class="h-4 w-4" />
-					</div>
-					<div class="font-mono text-[10px] font-bold text-zinc-500 uppercase">Step 01</div>
-					<h2 class="mt-1 text-base font-bold text-zinc-100">Drop a WebGL .zip</h2>
-					<p class="mt-2 text-xs leading-relaxed text-zinc-400">
-						Upload Godot, Unity, Phaser, or HTML5 builds straight to Cloudflare R2. The DevKit HUD
-						and WebGL frame patch are injected automatically.
+					<div class="font-mono text-xs font-semibold text-amber-400">01</div>
+					<h3 class="mt-2.5 text-base font-bold text-zinc-100">Package &amp; host</h3>
+					<p class="mt-2 text-sm leading-relaxed text-zinc-400">
+						Upload any browser <code class="font-mono text-xs text-zinc-200">.zip</code> containing
+						<code class="font-mono text-xs text-zinc-200">index.html</code>. Keep access public or
+						gate waves with access keys.
 					</p>
 				</div>
 
 				<div class="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
-					<div
-						class="mb-4 flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-					>
-						<Pin class="h-4 w-4" />
-					</div>
-					<div class="font-mono text-[10px] font-bold text-zinc-500 uppercase">Step 02</div>
-					<h2 class="mt-1 text-base font-bold text-zinc-100">Testers Pin with F8</h2>
-					<p class="mt-2 text-xs leading-relaxed text-zinc-400">
-						Whenever a bug or confusing jump happens, testers hit F8 to attach an exact screenshot,
-						timestamp, FPS, and the last 10 console errors.
+					<div class="font-mono text-xs font-semibold text-emerald-400">02</div>
+					<h3 class="mt-2.5 text-base font-bold text-zinc-100">Capture in context</h3>
+					<p class="mt-2 text-sm leading-relaxed text-zinc-400">
+						Testers click Pin Moment to attach a canvas screenshot, session timestamp, FPS, and
+						the last 10 console warnings or errors.
 					</p>
 				</div>
 
 				<div class="rounded-xl border border-zinc-800 bg-zinc-900/60 p-6">
-					<div
-						class="mb-4 flex h-9 w-9 items-center justify-center rounded-lg border border-sky-500/30 bg-sky-500/10 text-sky-400"
-					>
-						<GitCompare class="h-4 w-4" />
-					</div>
-					<div class="font-mono text-[10px] font-bold text-zinc-500 uppercase">Step 03</div>
-					<h2 class="mt-1 text-base font-bold text-zinc-100">Diff v1 vs v2</h2>
-					<p class="mt-2 text-xs leading-relaxed text-zinc-400">
-						Every pin and session tags the active build automatically so you see if your latest
-						patch actually boosted playtime and Fun verdicts.
+					<div class="font-mono text-xs font-semibold text-sky-400">03</div>
+					<h3 class="mt-2.5 text-base font-bold text-zinc-100">Compare builds</h3>
+					<p class="mt-2 text-sm leading-relaxed text-zinc-400">
+						Sessions and pins tag the active version automatically so you can compare playtime,
+						crash rates, and verdicts across builds—and roll back in one click.
 					</p>
 				</div>
+			</div>
+		</div>
+	</section>
+
+	<!-- Developer vs. Tester Split -->
+	<section id="testers" class="border-b border-zinc-800/80 px-6 py-16 lg:px-8">
+		<div class="mx-auto max-w-6xl">
+			<div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+				<div class="rounded-xl border border-zinc-800 bg-zinc-900/50 p-6 sm:p-7">
+					<p class="font-mono text-xs font-semibold tracking-wider text-amber-400 uppercase">
+						For developers
+					</p>
+					<h3 class="mt-2 text-lg font-bold text-zinc-100">
+						Structured bug reports without nagging testers.
+					</h3>
+					<ul class="mt-5 space-y-3 text-sm text-zinc-300">
+						<li class="flex items-start gap-2.5">
+							<Check class="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+							<span>Versioned builds with 1-click rollback when a patch regresses</span>
+						</li>
+						<li class="flex items-start gap-2.5">
+							<Check class="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+							<span>Timestamped screenshot pins paired with console error tails</span>
+						</li>
+						<li class="flex items-start gap-2.5">
+							<Check class="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+							<span>Browser and GPU session metadata with full JSON export</span>
+						</li>
+						<li class="flex items-start gap-2.5">
+							<Check class="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+							<span>
+								Optional <code class="font-mono text-xs text-zinc-200">window.IsItFun.log()</code>
+								bridge for custom engine events
+							</span>
+						</li>
+					</ul>
+				</div>
+
+				<div class="rounded-xl border border-zinc-800 bg-zinc-900/50 p-6 sm:p-7">
+					<p class="font-mono text-xs font-semibold tracking-wider text-emerald-400 uppercase">
+						For testers
+					</p>
+					<h3 class="mt-2 text-lg font-bold text-zinc-100">
+						Open the link, play, and flag issues in seconds.
+					</h3>
+					<ul class="mt-5 space-y-3 text-sm text-zinc-300">
+						<li class="flex items-start gap-2.5">
+							<Check class="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+							<span>Single link in any desktop or mobile browser</span>
+						</li>
+						<li class="flex items-start gap-2.5">
+							<Check class="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+							<span>Zero account sign-up or installer downloads</span>
+						</li>
+						<li class="flex items-start gap-2.5">
+							<Check class="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+							<span>Unobtrusive overlay with one-click Pin Moment &amp; Verdict</span>
+						</li>
+						<li class="flex items-start gap-2.5">
+							<Check class="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+							<span>Neutral 3-choice rating with no pre-selected bias</span>
+						</li>
+					</ul>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<!-- Closing CTA -->
+	<section class="px-6 py-16 lg:px-8">
+		<div class="mx-auto max-w-6xl">
+			<div
+				class="flex flex-col justify-between gap-6 rounded-xl border border-zinc-800 bg-zinc-900/60 p-7 sm:flex-row sm:items-center sm:p-9"
+			>
+				<div>
+					<h2 class="text-xl font-bold tracking-tight text-zinc-100">
+						Ready to test your next build?
+					</h2>
+					<p class="mt-1.5 text-sm text-zinc-400">
+						Sign in with GitHub or Google to create a project and share a playtest link. Currently
+						in open beta.
+					</p>
+				</div>
+				<a
+					href={resolve('/(app)/auth')}
+					class="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-amber-400 px-5 py-2.5 text-sm font-bold text-zinc-950 transition-colors hover:bg-amber-300"
+				>
+					Sign in to IsItFun <ArrowRight class="h-4 w-4" />
+				</a>
 			</div>
 		</div>
 	</section>

@@ -17,7 +17,7 @@
 			<div class="flex items-center gap-2 text-xs text-zinc-500">
 				<span class="font-mono font-semibold text-zinc-300">FR STUDIOS</span>
 				<span>·</span>
-				<span>© {new Date().getFullYear()} IsItFun Lab</span>
+				<span>© {new Date().getFullYear()} IsItFun</span>
 			</div>
 		</div>
 
