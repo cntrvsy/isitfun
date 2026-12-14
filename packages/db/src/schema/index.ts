@@ -1,68 +1,44 @@
 /**
  * @strata-layout {
  *   "user": {
- *     "x": 3698,
- *     "y": 1196
+ *     "x": 480,
+ *     "y": 101
  *   },
  *   "session": {
- *     "x": 3307,
- *     "y": 50
+ *     "x": 889,
+ *     "y": 40
  *   },
  *   "account": {
- *     "x": 3297,
- *     "y": 474
+ *     "x": 889,
+ *     "y": 452
  *   },
  *   "verification": {
- *     "x": 996,
- *     "y": 50
- *   },
- *   "organizations": {
- *     "x": 3268,
- *     "y": 1225
- *   },
- *   "organizationMemberships": {
- *     "x": 2755,
- *     "y": 949
- *   },
- *   "organizationInvites": {
- *     "x": 2796,
- *     "y": 1262
- *   },
- *   "profile": {
- *     "x": 3321,
- *     "y": 1958
+ *     "x": 40,
+ *     "y": 40
  *   },
  *   "projects": {
- *     "x": 2784,
- *     "y": 1612
+ *     "x": 40,
+ *     "y": 1186
  *   },
  *   "projectAccessKeys": {
- *     "x": 2266,
- *     "y": 1335
- *   },
- *   "projectQuotas": {
- *     "x": 2298,
- *     "y": 1757
+ *     "x": 411,
+ *     "y": 1092
  *   },
  *   "gameBuilds": {
- *     "x": 2290,
- *     "y": 948
+ *     "x": 1214,
+ *     "y": 1092
  *   },
  *   "telemetrySessions": {
- *     "x": 1776,
- *     "y": 1355
+ *     "x": 2129,
+ *     "y": 40
  *   },
- *   "payments": {
- *     "x": 2339,
- *     "y": 2178
- *   },
- *   "processedWebhooks": {
- *     "x": 600,
- *     "y": 50
+ *   "playtestPins": {
+ *     "x": 1341,
+ *     "y": 40
  *   },
  *   "GAMES_BUCKET": {
- *     "x": 1830,
- *     "y": 1125,
+ *     "x": 870,
+ *     "y": 1151,
  *     "public": false,
  *     "cors": true,
  *     "folders": {
@@ -76,8 +52,8 @@
  *     ]
  *   },
  *   "TELEMETRY_BUFFER": {
- *     "x": 1320,
- *     "y": 1443,
+ *     "x": 1721,
+ *     "y": 218,
  *     "path": "../../../../apps/api/src/durable-objects/TelemetrySessionDO.ts",
  *     "class": "TelemetrySessionDO",
  *     "methods": [
@@ -94,8 +70,8 @@
  *     ]
  *   },
  *   "ISITFUN_KV": {
- *     "x": 50,
- *     "y": 50,
+ *     "x": 1602,
+ *     "y": 1092,
  *     "schema": {
  *       "sessionToken": "string",
  *       "rateLimit": {
@@ -105,8 +81,8 @@
  *     }
  *   },
  *   "DRIFTER_CONTROL": {
- *     "x": 310,
- *     "y": 50,
+ *     "x": 1602,
+ *     "y": 1325,
  *     "schema": {
  *       "drifterFlag": "boolean",
  *       "killSwitch": "boolean"
