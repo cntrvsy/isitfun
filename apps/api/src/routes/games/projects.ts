@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { eq, and, desc, inArray, sql } from 'drizzle-orm';
+import { eq, and, desc } from 'drizzle-orm';
 import { vValidator } from '@hono/valibot-validator';
 import * as v from 'valibot';
 import { createD1Client, schema } from '@isitfun/db';
@@ -9,20 +9,17 @@ import {
 	CreateAccessKeySchema,
 	InitBuildSchema,
 	PublishBuildSchema,
-	TierLimits,
+	BETA_LIMITS,
 	validateAccessKey
 } from '@isitfun/shared';
 import type { AppEnv } from '../../types';
 import type { ReadableStream as CFReadableStream } from '@cloudflare/workers-types';
 import { sessionMiddleware, requireAuth } from '../../middleware/auth';
 import { guessContentType, guessContentEncoding } from '../../lib/r2';
-import { getEffectiveTier } from '../../lib/billing/entitlements';
-import { zipSync, strToU8 } from 'fflate';
-import { requireProjectAccess, requireOrgAccess } from '../../lib/auth-guard';
-import { getUserPersonalOrg } from '../../lib/orgs';
+import { requireProjectAccess } from '../../lib/auth-guard';
 
 export const projectsRouter = new Hono<AppEnv>()
-	// Public endpoint for playtesters verifying access keys or passwords
+	// POST /v1/projects/:id/verify-key - Verify access key for gated playtests
 	.post(
 		'/:id/verify-key',
 		vValidator('json', v.object({ password: v.optional(v.string()) })),
@@ -37,14 +34,13 @@ export const projectsRouter = new Hono<AppEnv>()
 			}
 
 			const project = await db
-				.select()
+				.select({ id: schema.projects.id })
 				.from(schema.projects)
 				.where(eq(schema.projects.id, projectId))
 				.get();
 
 			if (!project) return c.json({ error: 'Project not found' }, 404);
 
-			// Check access keys
 			const keys = await db
 				.select()
 				.from(schema.projectAccessKeys)
@@ -69,7 +65,7 @@ export const projectsRouter = new Hono<AppEnv>()
 			return c.json({ valid: false, reason: 'incorrect_key' }, 400);
 		}
 	)
-	// GET /v1/projects/:id/public - Public metadata for playtesters & launch screen
+	// GET /v1/projects/:id/public - Public metadata for playtester gate screen
 	.get('/:id/public', async (c) => {
 		const projectId = c.req.param('id');
 		const db = createD1Client(c.env.DB);
@@ -77,8 +73,7 @@ export const projectsRouter = new Hono<AppEnv>()
 		const project = await db
 			.select({
 				id: schema.projects.id,
-				name: schema.projects.name,
-				tier: schema.projects.tier
+				name: schema.projects.name
 			})
 			.from(schema.projects)
 			.where(eq(schema.projects.id, projectId))
@@ -87,14 +82,7 @@ export const projectsRouter = new Hono<AppEnv>()
 		if (!project) return c.json({ error: 'Project not found' }, 404);
 
 		const activeKeys = await db
-			.select({
-				id: schema.projectAccessKeys.id,
-				code: schema.projectAccessKeys.code,
-				isActive: schema.projectAccessKeys.isActive,
-				expiresAt: schema.projectAccessKeys.expiresAt,
-				maxUses: schema.projectAccessKeys.maxUses,
-				usedCount: schema.projectAccessKeys.usedCount
-			})
+			.select({ id: schema.projectAccessKeys.id })
 			.from(schema.projectAccessKeys)
 			.where(
 				and(
@@ -107,289 +95,412 @@ export const projectsRouter = new Hono<AppEnv>()
 		return c.json({
 			id: project.id,
 			name: project.name,
-			tier: project.tier,
-			hasActiveKeys: activeKeys.length > 0,
-			keys: activeKeys
+			hasActiveKeys: activeKeys.length > 0
 		});
 	})
-	// Apply session extraction and require authentication for all project management routes
+	// Authenticated Lab Management Routes
 	.use('*', sessionMiddleware, requireAuth)
-	// GET /v1/projects - List user's projects (via organization memberships)
+	// GET /v1/projects - List user's projects
 	.get('/', async (c) => {
 		const user = c.get('user')!;
 		const db = createD1Client(c.env.DB);
 
-		const memberships = await db
-			.select({ orgId: schema.organizationMemberships.organizationId })
-			.from(schema.organizationMemberships)
-			.where(eq(schema.organizationMemberships.userId, user.id))
-			.all();
-
-		const orgIds = memberships.map((m) => m.orgId);
-		if (orgIds.length === 0) {
-			return c.json({ projects: [] });
-		}
-
-		const orgProjects = await db
+		const projects = await db
 			.select()
 			.from(schema.projects)
-			.where(inArray(schema.projects.organizationId, orgIds))
+			.where(eq(schema.projects.userId, user.id))
 			.orderBy(desc(schema.projects.createdAt))
 			.all();
 
-		return c.json({ projects: orgProjects });
+		return c.json({ projects });
 	})
-	// POST /v1/projects - Create a new project
+	// POST /v1/projects - Create a new project with optional default playtest access key
 	.post('/', vValidator('json', CreateProjectSchema), async (c) => {
 		const user = c.get('user')!;
 		const data = c.req.valid('json');
 		const db = createD1Client(c.env.DB);
 
-		let targetOrg: typeof schema.organizations.$inferSelect;
-
-		if (data.organizationId) {
-			const { organization } = await requireOrgAccess(db, data.organizationId, user, 'member');
-			targetOrg = organization;
-		} else {
-			targetOrg = await getUserPersonalOrg(db, user);
-		}
-
-		const organizationId = targetOrg.id;
-
-		// Check org tier limit
-		if (targetOrg.tier !== 'team') {
-			const activeProjects = await db
-				.select()
-				.from(schema.projects)
-				.where(eq(schema.projects.organizationId, organizationId))
-				.all();
-
-			if (activeProjects.length >= TierLimits.free.maxActiveProjects) {
-				const errorMsg =
-					targetOrg.type === 'personal'
-						? 'Free personal tier is limited to 1 active project. Delete your existing project or upgrade.'
-						: 'Free organizations are limited to 1 active project. Upgrade to Team Plan.';
-				return c.json({ error: errorMsg }, 400);
-			}
-		}
-
 		const projectId = schema.generateNanoID(12);
-		const now = new Date();
+		const isPublic = data.accessMode === 'public';
 
 		await db.insert(schema.projects).values({
 			id: projectId,
 			userId: user.id,
-			organizationId,
 			name: data.name.trim(),
-			tier: 'free',
-			createdAt: now
+			createdAt: new Date()
 		});
 
-		// Initialize quotas record
-		await db.insert(schema.projectQuotas).values({
-			projectId,
-			monthlyWriteCount: 0,
-			maxWriteLimit: TierLimits.free.maxMonthlyWrites,
-			storageBytesUsed: 0,
-			lastResetAt: now
-		});
+		if (isPublic) {
+			return c.json({ success: true, projectId, defaultKey: null }, 201);
+		}
 
-		// Auto-generate default playtest access key (20 uses)
 		const defaultKey = schema.generateNanoID(6).toUpperCase();
 		await db.insert(schema.projectAccessKeys).values({
+			id: crypto.randomUUID(),
 			projectId,
 			name: 'Default Playtest Key',
 			code: defaultKey,
-			maxUses: 20,
+			maxUses: BETA_LIMITS.maxKeyUsesDefault,
 			usedCount: 0,
 			isActive: true,
-			createdAt: now
+			createdAt: new Date()
 		});
 
 		return c.json({ success: true, projectId, defaultKey }, 201);
 	})
-	// GET /v1/projects/:id - Get project details with access keys and quotas
+	// GET /v1/projects/:id - Full Playtest Lab payload (pins, build comparisons, keys, sessions)
 	.get('/:id', async (c) => {
 		const user = c.get('user')!;
 		const projectId = c.req.param('id');
 		const db = createD1Client(c.env.DB);
 
-		const { project } = await requireProjectAccess(db, projectId, user, 'viewer');
+		const { project } = await requireProjectAccess(db, projectId, user);
 
-		const accessKeys = await db
-			.select()
-			.from(schema.projectAccessKeys)
-			.where(eq(schema.projectAccessKeys.projectId, projectId))
-			.all();
+		const [accessKeys, builds, pins, sessions] = await Promise.all([
+			db
+				.select()
+				.from(schema.projectAccessKeys)
+				.where(eq(schema.projectAccessKeys.projectId, projectId))
+				.orderBy(desc(schema.projectAccessKeys.createdAt))
+				.all(),
+			db
+				.select()
+				.from(schema.gameBuilds)
+				.where(eq(schema.gameBuilds.projectId, projectId))
+				.orderBy(desc(schema.gameBuilds.uploadedAt))
+				.all(),
+			db
+				.select()
+				.from(schema.playtestPins)
+				.where(eq(schema.playtestPins.projectId, projectId))
+				.orderBy(desc(schema.playtestPins.createdAt))
+				.limit(150)
+				.all(),
+			db
+				.select()
+				.from(schema.telemetrySessions)
+				.where(eq(schema.telemetrySessions.projectId, projectId))
+				.orderBy(desc(schema.telemetrySessions.createdAt))
+				.limit(150)
+				.all()
+		]);
 
-		const quotas = await db
+		const buildVersionMap: Record<string, string> = {};
+		for (const b of builds) {
+			buildVersionMap[b.id] = b.versionString;
+		}
+
+		// Compute per-build comparison summaries
+		const buildSummaries = builds.map((b) => {
+			const buildSessions = sessions.filter((s) => s.gameBuildId === b.id);
+			const buildPins = pins.filter((p) => p.gameBuildId === b.id);
+			const totalDuration = buildSessions.reduce((acc, s) => acc + (s.duration || 0), 0);
+			const ratedSessions = buildSessions.filter((s) => Boolean(s.sentiment));
+			const funCount = ratedSessions.filter((s) => s.sentiment === 'fun').length;
+			const crashCount = buildSessions.filter((s) => s.hasCrashed).length;
+
+			return {
+				buildId: b.id,
+				versionString: b.versionString,
+				isActive: b.isActive,
+				uploadedAt: b.uploadedAt,
+				totalSizeBytes: b.totalSizeBytes,
+				sessionCount: buildSessions.length,
+				avgDurationSec:
+					buildSessions.length > 0 ? Math.round(totalDuration / buildSessions.length) : 0,
+				funCount,
+				ratedCount: ratedSessions.length,
+				funPercent:
+					ratedSessions.length > 0 ? Math.round((funCount / ratedSessions.length) * 100) : null,
+				crashCount,
+				pinCount: buildPins.length
+			};
+		});
+
+		const formattedPins = pins.map((p) => {
+			let recentLogs: Array<{ event: string; data?: unknown; timestamp?: number }> = [];
+			if (p.recentLogsJson) {
+				try {
+					const parsed = JSON.parse(p.recentLogsJson);
+					if (Array.isArray(parsed)) recentLogs = parsed;
+				} catch {
+					recentLogs = [];
+				}
+			}
+			return {
+				id: p.id,
+				projectId: p.projectId,
+				sessionId: p.sessionId,
+				gameBuildId: p.gameBuildId,
+				buildVersion: p.gameBuildId ? buildVersionMap[p.gameBuildId] || null : null,
+				category: p.category,
+				elapsedSec: p.elapsedSec,
+				fps: p.fps,
+				note: p.note,
+				recentLogs,
+				hasScreenshot: Boolean(p.screenshotR2Key),
+				browserInfo: p.browserInfo,
+				gpuRenderer: p.gpuRenderer,
+				createdAt: p.createdAt
+			};
+		});
+
+		const formattedSessions = sessions.map((s) => ({
+			...s,
+			buildVersion: s.gameBuildId ? buildVersionMap[s.gameBuildId] || null : null
+		}));
+
+		const activeKey = accessKeys.find((k) => k.isActive);
+
+		return c.json({
+			project,
+			requireKey: Boolean(activeKey),
+			defaultKey: activeKey?.code || null,
+			accessKeys,
+			builds,
+			pins: formattedPins,
+			buildSummaries,
+			sessions: formattedSessions
+		});
+	})
+	// GET /v1/projects/:id/pins/:pinId/screenshot - Authenticated R2 stream for captured pin image
+	.get('/:id/pins/:pinId/screenshot', async (c) => {
+		const user = c.get('user')!;
+		const projectId = c.req.param('id');
+		const pinId = c.req.param('pinId');
+		const db = createD1Client(c.env.DB);
+
+		await requireProjectAccess(db, projectId, user);
+
+		const pin = await db
 			.select()
-			.from(schema.projectQuotas)
-			.where(eq(schema.projectQuotas.projectId, projectId))
+			.from(schema.playtestPins)
+			.where(and(eq(schema.playtestPins.id, pinId), eq(schema.playtestPins.projectId, projectId)))
 			.get();
 
-		return c.json({ project, accessKeys, quotas });
+		if (!pin || !pin.screenshotR2Key) {
+			return c.json({ error: 'Screenshot not found' }, 404);
+		}
+
+		const bucket = c.env.GAMES_BUCKET;
+		if (!bucket) {
+			return c.json({ error: 'Storage binding missing' }, 500);
+		}
+
+		const object = await bucket.get(pin.screenshotR2Key);
+		if (!object) {
+			return c.json({ error: 'Screenshot file missing from storage' }, 404);
+		}
+
+		return new Response(object.body as unknown as BodyInit, {
+			status: 200,
+			headers: {
+				'Content-Type': object.httpMetadata?.contentType || 'image/webp',
+				'Cache-Control': 'private, max-age=3600'
+			}
+		});
 	})
-	// PATCH /v1/projects/:id - Update project settings
+	// DELETE /v1/projects/:id/pins/:pinId - Delete a playtest pin & its R2 screenshot
+	.delete('/:id/pins/:pinId', async (c) => {
+		const user = c.get('user')!;
+		const projectId = c.req.param('id');
+		const pinId = c.req.param('pinId');
+		const db = createD1Client(c.env.DB);
+
+		await requireProjectAccess(db, projectId, user);
+
+		const pin = await db
+			.select()
+			.from(schema.playtestPins)
+			.where(and(eq(schema.playtestPins.id, pinId), eq(schema.playtestPins.projectId, projectId)))
+			.get();
+
+		if (!pin) {
+			return c.json({ error: 'Pin not found' }, 404);
+		}
+
+		if (pin.screenshotR2Key && c.env.GAMES_BUCKET) {
+			try {
+				await c.env.GAMES_BUCKET.delete(pin.screenshotR2Key);
+			} catch (err) {
+				console.warn('[Pin Delete] Failed removing screenshot from R2:', err);
+			}
+		}
+
+		await db
+			.delete(schema.playtestPins)
+			.where(and(eq(schema.playtestPins.id, pinId), eq(schema.playtestPins.projectId, projectId)));
+
+		return c.json({ success: true });
+	})
+	// POST /v1/projects/:id/access-mode - Toggle key gate vs public playtest mode
+	.post(
+		'/:id/access-mode',
+		vValidator('json', v.object({ requireKey: v.boolean() })),
+		async (c) => {
+			const user = c.get('user')!;
+			const projectId = c.req.param('id');
+			const { requireKey } = c.req.valid('json');
+			const db = createD1Client(c.env.DB);
+
+			await requireProjectAccess(db, projectId, user);
+
+			if (!requireKey) {
+				await db
+					.update(schema.projectAccessKeys)
+					.set({ isActive: false })
+					.where(eq(schema.projectAccessKeys.projectId, projectId));
+			} else {
+				const existingKeys = await db
+					.select()
+					.from(schema.projectAccessKeys)
+					.where(eq(schema.projectAccessKeys.projectId, projectId))
+					.all();
+
+				if (existingKeys.length > 0) {
+					await db
+						.update(schema.projectAccessKeys)
+						.set({ isActive: true })
+						.where(eq(schema.projectAccessKeys.projectId, projectId));
+				} else {
+					const defaultKey = schema.generateNanoID(6).toUpperCase();
+					await db.insert(schema.projectAccessKeys).values({
+						id: crypto.randomUUID(),
+						projectId,
+						name: 'Default Playtest Key',
+						code: defaultKey,
+						maxUses: BETA_LIMITS.maxKeyUsesDefault,
+						usedCount: 0,
+						isActive: true,
+						createdAt: new Date()
+					});
+				}
+			}
+
+			return c.json({ success: true, requireKey });
+		}
+	)
+	// PATCH /v1/projects/:id - Rename project
 	.patch('/:id', vValidator('json', UpdateProjectSchema), async (c) => {
 		const user = c.get('user')!;
 		const projectId = c.req.param('id');
 		const data = c.req.valid('json');
 		const db = createD1Client(c.env.DB);
 
-		await requireProjectAccess(db, projectId, user, 'editor');
+		await requireProjectAccess(db, projectId, user);
 
-		const updates: Partial<typeof schema.projects.$inferInsert> = {};
-		if (data.name) updates.name = data.name.trim();
-
-		if (Object.keys(updates).length > 0) {
-			await db.update(schema.projects).set(updates).where(eq(schema.projects.id, projectId));
+		if (data.name) {
+			await db
+				.update(schema.projects)
+				.set({ name: data.name.trim() })
+				.where(eq(schema.projects.id, projectId));
 		}
 
 		return c.json({ success: true });
 	})
-	// DELETE /v1/projects/:id - Delete project
+	// DELETE /v1/projects/:id - Delete project and clean up all R2 objects
 	.delete('/:id', async (c) => {
 		const user = c.get('user')!;
 		const projectId = c.req.param('id');
 		const db = createD1Client(c.env.DB);
 
-		await requireProjectAccess(db, projectId, user, 'admin');
+		await requireProjectAccess(db, projectId, user);
 
-		// Purge all R2 game assets and session logs
 		const bucket = c.env.GAMES_BUCKET;
 		if (bucket) {
 			try {
-				let truncated = true;
-				let cursor: string | undefined = undefined;
-				while (truncated) {
+				let cursor: string | undefined;
+				do {
 					const listResult = await bucket.list({ prefix: `games/${projectId}/`, cursor });
-					if (listResult.objects && listResult.objects.length > 0) {
+					if (listResult.objects.length > 0) {
 						await bucket.delete(listResult.objects.map((o) => o.key));
 					}
-					truncated = listResult.truncated;
 					cursor = listResult.truncated ? listResult.cursor : undefined;
-				}
-			} catch (r2Err) {
-				console.error('[Projects] Failed to purge R2 bucket objects on delete:', r2Err);
+				} while (cursor);
+			} catch (err) {
+				console.error('[Project Delete] Failed to purge R2 objects:', err);
 			}
 		}
 
-		// Delete from D1 (cascades related tables)
 		await db.delete(schema.projects).where(eq(schema.projects.id, projectId));
-
 		return c.json({ success: true });
 	})
-	// POST /v1/projects/:id/keys - Generate a new access key
+	// POST /v1/projects/:id/keys - Generate a new playtest access key
 	.post('/:id/keys', vValidator('json', CreateAccessKeySchema), async (c) => {
 		const user = c.get('user')!;
 		const projectId = c.req.param('id');
 		const data = c.req.valid('json');
 		const db = createD1Client(c.env.DB);
 
-		const { project, organization } = await requireProjectAccess(db, projectId, user, 'editor');
-		const effectiveTier = getEffectiveTier(
-			project.tier,
-			organization?.tier,
-			organization?.subscriptionStatus
-		);
+		await requireProjectAccess(db, projectId, user);
 
-		const code = schema.generateNanoID(8).toUpperCase();
 		const keyId = crypto.randomUUID();
-		const expiresAt = data.expiresAt ? new Date(data.expiresAt) : null;
-		const maxUses =
-			data.maxUses !== undefined ? data.maxUses : TierLimits[effectiveTier].maxUsesPerKey;
+		const code = schema.generateNanoID(6).toUpperCase();
 
 		await db.insert(schema.projectAccessKeys).values({
 			id: keyId,
 			projectId,
 			name: data.name.trim(),
 			code,
-			maxUses,
+			maxUses: data.maxUses ?? null,
 			usedCount: 0,
-			expiresAt,
+			expiresAt: data.expiresAt ? new Date(data.expiresAt) : null,
 			isActive: true,
 			createdAt: new Date()
 		});
 
-		return c.json({ success: true, key: { id: keyId, code, name: data.name } }, 201);
+		return c.json({ success: true, key: { id: keyId, code, name: data.name.trim() } }, 201);
 	})
-	// DELETE /v1/projects/:id/keys/:keyId - Delete an access key
-	.delete('/:id/keys/:keyId', async (c) => {
-		const user = c.get('user')!;
-		const projectId = c.req.param('id');
-		const keyId = c.req.param('keyId');
-		const db = createD1Client(c.env.DB);
-
-		await requireProjectAccess(db, projectId, user, 'editor');
-
-		await db
-			.delete(schema.projectAccessKeys)
-			.where(
-				and(
-					eq(schema.projectAccessKeys.id, keyId),
-					eq(schema.projectAccessKeys.projectId, projectId)
-				)
-			);
-
-		return c.json({ success: true });
-	})
-	// PATCH /v1/projects/keys/:keyId - Toggle or update an access key
-	.patch(
-		'/keys/:keyId',
-		vValidator('json', v.object({ isActive: v.optional(v.boolean()) })),
-		async (c) => {
-			const user = c.get('user')!;
-			const keyId = c.req.param('keyId');
-			const body = c.req.valid('json');
-			const db = createD1Client(c.env.DB);
-
-			const key = await db
-				.select()
-				.from(schema.projectAccessKeys)
-				.where(eq(schema.projectAccessKeys.id, keyId))
-				.get();
-
-			if (!key) return c.json({ error: 'Access key not found' }, 404);
-
-			await requireProjectAccess(db, key.projectId, user, 'editor');
-
-			const isActive = body.isActive !== undefined ? Boolean(body.isActive) : true;
-			await db
-				.update(schema.projectAccessKeys)
-				.set({ isActive })
-				.where(eq(schema.projectAccessKeys.id, keyId));
-
-			return c.json({ success: true });
-		}
-	)
-	// DELETE /v1/projects/keys/:keyId - Delete access key by ID
-	.delete('/keys/:keyId', async (c) => {
+	// PATCH /v1/projects/keys/:keyId - Toggle active status
+	.patch('/keys/:keyId', vValidator('json', v.object({ isActive: v.boolean() })), async (c) => {
 		const user = c.get('user')!;
 		const keyId = c.req.param('keyId');
+		const { isActive } = c.req.valid('json');
 		const db = createD1Client(c.env.DB);
 
-		const key = await db
+		const keyRecord = await db
 			.select()
 			.from(schema.projectAccessKeys)
 			.where(eq(schema.projectAccessKeys.id, keyId))
 			.get();
 
-		if (!key) return c.json({ error: 'Access key not found' }, 404);
+		if (!keyRecord) return c.json({ error: 'Key not found' }, 404);
 
-		await requireProjectAccess(db, key.projectId, user, 'editor');
+		await requireProjectAccess(db, keyRecord.projectId, user);
 
-		await db.delete(schema.projectAccessKeys).where(eq(schema.projectAccessKeys.id, keyId));
+		await db
+			.update(schema.projectAccessKeys)
+			.set({ isActive })
+			.where(eq(schema.projectAccessKeys.id, keyId));
 
 		return c.json({ success: true });
 	})
-	// GET /v1/projects/:id/builds - List all versioned builds for a project
+	// DELETE /v1/projects/keys/:keyId - Revoke and delete key
+	.delete('/keys/:keyId', async (c) => {
+		const user = c.get('user')!;
+		const keyId = c.req.param('keyId');
+		const db = createD1Client(c.env.DB);
+
+		const keyRecord = await db
+			.select()
+			.from(schema.projectAccessKeys)
+			.where(eq(schema.projectAccessKeys.id, keyId))
+			.get();
+
+		if (!keyRecord) return c.json({ error: 'Key not found' }, 404);
+
+		await requireProjectAccess(db, keyRecord.projectId, user);
+
+		await db.delete(schema.projectAccessKeys).where(eq(schema.projectAccessKeys.id, keyId));
+		return c.json({ success: true });
+	})
+	// GET /v1/projects/:id/builds - List versioned builds
 	.get('/:id/builds', async (c) => {
 		const user = c.get('user')!;
 		const projectId = c.req.param('id');
 		const db = createD1Client(c.env.DB);
 
-		await requireProjectAccess(db, projectId, user, 'viewer');
+		await requireProjectAccess(db, projectId, user);
 
 		const builds = await db
 			.select()
@@ -400,14 +511,14 @@ export const projectsRouter = new Hono<AppEnv>()
 
 		return c.json({ builds });
 	})
-	// POST /v1/projects/:id/builds/init - Initialize a new versioned game build
+	// POST /v1/projects/:id/builds/init - Initialize a new versioned build
 	.post('/:id/builds/init', vValidator('json', InitBuildSchema), async (c) => {
 		const user = c.get('user')!;
 		const projectId = c.req.param('id');
 		const body = c.req.valid('json');
 		const db = createD1Client(c.env.DB);
 
-		await requireProjectAccess(db, projectId, user, 'editor');
+		await requireProjectAccess(db, projectId, user);
 
 		const buildId = crypto.randomUUID();
 		const r2FolderPath = `games/${projectId}/builds/${buildId}`;
@@ -424,7 +535,7 @@ export const projectsRouter = new Hono<AppEnv>()
 
 		return c.json({ success: true, buildId, r2FolderPath }, 201);
 	})
-	// POST /v1/projects/:id/builds/:buildId/upload - Stream file chunk to versioned build
+	// POST /v1/projects/:id/builds/:buildId/upload - Upload file chunk to R2
 	.post('/:id/builds/:buildId/upload', async (c) => {
 		const user = c.get('user')!;
 		const projectId = c.req.param('id');
@@ -446,13 +557,7 @@ export const projectsRouter = new Hono<AppEnv>()
 			return c.json({ error: 'Invalid or unsafe file path' }, 400);
 		}
 
-		const { project, organization } = await requireProjectAccess(db, projectId, user, 'editor');
-		const effectiveTier = getEffectiveTier(
-			project.tier,
-			organization?.tier,
-			organization?.subscriptionStatus
-		);
-		const limits = TierLimits[effectiveTier];
+		await requireProjectAccess(db, projectId, user);
 
 		const contentLengthHeader = c.req.header('content-length');
 		if (!contentLengthHeader || isNaN(Number(contentLengthHeader))) {
@@ -460,8 +565,8 @@ export const projectsRouter = new Hono<AppEnv>()
 		}
 
 		const contentLength = Number(contentLengthHeader);
-		if (contentLength <= 0 || contentLength > limits.maxFileSizeMb * 1024 * 1024) {
-			return c.json({ error: `File size exceeds ${limits.maxFileSizeMb} MB tier limit` }, 413);
+		if (contentLength <= 0 || contentLength > BETA_LIMITS.maxUploadMb * 1024 * 1024) {
+			return c.json({ error: `File size exceeds ${BETA_LIMITS.maxUploadMb} MB beta limit` }, 413);
 		}
 
 		const bucket = c.env.GAMES_BUCKET;
@@ -492,7 +597,7 @@ export const projectsRouter = new Hono<AppEnv>()
 			return c.json({ error: 'R2 chunk upload failed' }, 500);
 		}
 	})
-	// POST /v1/projects/:id/builds/:buildId/publish - Atomically activate build and auto-prune prior builds
+	// POST /v1/projects/:id/builds/:buildId/publish - Activate build and prune builds > 5
 	.post('/:id/builds/:buildId/publish', vValidator('json', PublishBuildSchema), async (c) => {
 		const user = c.get('user')!;
 		const projectId = c.req.param('id');
@@ -500,9 +605,8 @@ export const projectsRouter = new Hono<AppEnv>()
 		const body = c.req.valid('json');
 		const db = createD1Client(c.env.DB);
 
-		await requireProjectAccess(db, projectId, user, 'editor');
+		await requireProjectAccess(db, projectId, user);
 
-		// Check if build exists
 		const build = await db
 			.select()
 			.from(schema.gameBuilds)
@@ -513,31 +617,20 @@ export const projectsRouter = new Hono<AppEnv>()
 			return c.json({ error: 'Build not found' }, 404);
 		}
 
-		// Deactivate all builds for this project
 		await db
 			.update(schema.gameBuilds)
 			.set({ isActive: false })
 			.where(eq(schema.gameBuilds.projectId, projectId));
 
-		// Activate this build
 		await db
 			.update(schema.gameBuilds)
 			.set({
 				isActive: true,
-				totalSizeBytes: body.totalSizeBytes || 0,
+				totalSizeBytes: body.totalSizeBytes || build.totalSizeBytes || 0,
 				uploadedAt: new Date()
 			})
 			.where(eq(schema.gameBuilds.id, buildId));
 
-		// Update project quota storage
-		if (body.totalSizeBytes) {
-			await db
-				.update(schema.projectQuotas)
-				.set({ storageBytesUsed: body.totalSizeBytes })
-				.where(eq(schema.projectQuotas.projectId, projectId));
-		}
-
-		// Background: Auto-prune builds older than the 5 most recent builds
 		const bucket = c.env.GAMES_BUCKET;
 		const allBuilds = await db
 			.select()
@@ -547,7 +640,6 @@ export const projectsRouter = new Hono<AppEnv>()
 			.all();
 
 		const buildsToPrune = allBuilds.slice(5);
-
 		if (bucket && buildsToPrune.length > 0) {
 			c.executionCtx.waitUntil(
 				(async () => {
@@ -570,120 +662,6 @@ export const projectsRouter = new Hono<AppEnv>()
 
 		return c.json({ success: true, activeBuildId: buildId });
 	})
-	// POST /v1/projects/:id/upload - Direct upload fallback with atomic quota update
-	.post('/:id/upload', async (c) => {
-		const user = c.get('user')!;
-		const projectId = c.req.param('id');
-		const rawPath = c.req.query('path');
-		const db = createD1Client(c.env.DB);
-
-		if (!rawPath) {
-			return c.json({ error: 'Missing path query parameter' }, 400);
-		}
-
-		// Normalize and sanitize path to prevent directory traversal
-		const normalizedPath = rawPath.replace(/\\/g, '/').replace(/^\/+/, '');
-		if (
-			normalizedPath.includes('..') ||
-			normalizedPath.includes('\0') ||
-			normalizedPath.startsWith('/') ||
-			!normalizedPath.trim()
-		) {
-			return c.json({ error: 'Invalid or unsafe file path' }, 400);
-		}
-		const filePath = normalizedPath;
-
-		const { project, organization } = await requireProjectAccess(db, projectId, user, 'editor');
-		const effectiveTier = getEffectiveTier(
-			project.tier,
-			organization?.tier,
-			organization?.subscriptionStatus
-		);
-		const limits = TierLimits[effectiveTier];
-
-		const contentLengthHeader = c.req.header('content-length');
-		if (!contentLengthHeader || isNaN(Number(contentLengthHeader))) {
-			return c.json({ error: 'Length Required: Content-Length header is missing or invalid' }, 411);
-		}
-
-		const contentLength = Number(contentLengthHeader);
-		if (contentLength <= 0 || contentLength > limits.maxFileSizeMb * 1024 * 1024) {
-			return c.json({ error: `File size exceeds ${limits.maxFileSizeMb} MB tier limit` }, 413);
-		}
-
-		const bucket = c.env.GAMES_BUCKET;
-		if (!bucket) {
-			return c.json({ error: 'GAMES_BUCKET binding missing' }, 500);
-		}
-
-		const r2Key = `games/${projectId}/assets/${filePath}`;
-		const body = c.req.raw.body;
-		if (!body) {
-			return c.json({ error: 'Empty file body' }, 400);
-		}
-
-		let quota = await db
-			.select()
-			.from(schema.projectQuotas)
-			.where(eq(schema.projectQuotas.projectId, projectId))
-			.get();
-
-		if (!quota) {
-			const newQuota = {
-				id: crypto.randomUUID(),
-				projectId,
-				monthlyWriteCount: 0,
-				maxWriteLimit: limits.maxMonthlyWrites,
-				storageBytesUsed: 0,
-				lastResetAt: new Date()
-			};
-			await db.insert(schema.projectQuotas).values(newQuota);
-			quota = { ...newQuota };
-		}
-
-		let existingSize = 0;
-		try {
-			const existingObject = await bucket.head(r2Key);
-			if (existingObject) existingSize = existingObject.size;
-		} catch {
-			// Object does not exist yet; default to 0
-		}
-
-		const sizeDifference = contentLength - existingSize;
-		const maxStorageLimit = limits.maxStorageMb * 1024 * 1024;
-		if (quota.storageBytesUsed + sizeDifference > maxStorageLimit) {
-			return c.json(
-				{
-					error: `Upload would exceed project storage limit of ${limits.maxStorageMb} MB`
-				},
-				413
-			);
-		}
-
-		const contentType = guessContentType(filePath);
-		const contentEncoding = guessContentEncoding(filePath);
-
-		try {
-			await bucket.put(r2Key, body as unknown as CFReadableStream, {
-				httpMetadata: {
-					contentType,
-					...(contentEncoding ? { contentEncoding } : {})
-				}
-			});
-
-			await db
-				.update(schema.projectQuotas)
-				.set({
-					storageBytesUsed: sql`${schema.projectQuotas.storageBytesUsed} + ${sizeDifference}`
-				})
-				.where(eq(schema.projectQuotas.projectId, projectId));
-
-			return c.json({ success: true, key: r2Key });
-		} catch (err) {
-			console.error('[Upload] Failed to upload file to R2:', err);
-			return c.json({ error: 'R2 upload failed' }, 500);
-		}
-	})
 	// GET /v1/projects/:id/sessions/:sessionId - Get raw session JSON from R2
 	.get('/:id/sessions/:sessionId', async (c) => {
 		const user = c.get('user')!;
@@ -691,30 +669,13 @@ export const projectsRouter = new Hono<AppEnv>()
 		const sessionId = c.req.param('sessionId');
 		const db = createD1Client(c.env.DB);
 
-		await requireProjectAccess(db, projectId, user, 'viewer');
+		await requireProjectAccess(db, projectId, user);
 
 		const bucket = c.env.GAMES_BUCKET;
 		const r2Key = `games/${projectId}/sessions/${sessionId}.json`;
 
 		if (!bucket) {
-			return c.json({
-				projectId,
-				sessionId,
-				createdAt: new Date().toISOString(),
-				logs: [
-					{
-						event: 'console.log',
-						data: { message: 'Dev mock session preview' },
-						timestamp: Date.now()
-					}
-				],
-				logCount: 1,
-				hasCrashed: false,
-				avgFps: 60,
-				gpuRenderer: 'WebGL Mock Renderer',
-				sentiment: 'fun',
-				userComment: 'Dev mock session preview'
-			});
+			return c.json({ error: 'GAMES_BUCKET binding missing' }, 500);
 		}
 
 		const object = await bucket.get(r2Key);
@@ -734,13 +695,12 @@ export const projectsRouter = new Hono<AppEnv>()
 		const sessionId = c.req.param('sessionId');
 		const db = createD1Client(c.env.DB);
 
-		await requireProjectAccess(db, projectId, user, 'editor');
+		await requireProjectAccess(db, projectId, user);
 
 		const bucket = c.env.GAMES_BUCKET;
 		if (bucket) {
-			const r2Key = `games/${projectId}/sessions/${sessionId}.json`;
 			try {
-				await bucket.delete(r2Key);
+				await bucket.delete(`games/${projectId}/sessions/${sessionId}.json`);
 			} catch (err) {
 				console.error('[Session Delete] R2 delete failed:', err);
 			}
@@ -757,278 +717,46 @@ export const projectsRouter = new Hono<AppEnv>()
 
 		return c.json({ success: true });
 	})
-	// GET /v1/projects/:id/export/csv - Export session logs in CSV format
-	.get('/:id/export/csv', async (c) => {
-		const user = c.get('user')!;
-		const projectId = c.req.param('id');
-		const db = createD1Client(c.env.DB);
-
-		await requireProjectAccess(db, projectId, user, 'viewer');
-
-		const bucket = c.env.GAMES_BUCKET;
-		type SessionPayload = {
-			sessionId: string;
-			createdAt: string | number;
-			avgFps?: number | null;
-			gpuRenderer?: string | null;
-			sentiment?: string | null;
-			userComment?: string | null;
-			hasCrashed?: boolean;
-			browserInfo?: string | null;
-			logs: Array<{ event: string; data: Record<string, unknown>; timestamp?: number }>;
-		};
-
-		const compiledLogs: {
-			sessionId: string;
-			eventName: string;
-			parsedPayload: Record<string, unknown>;
-			createdAt: string | number;
-			avgFps: string;
-			gpuRenderer: string;
-			sentiment: string;
-			userComment: string;
-			hasCrashed: string;
-		}[] = [];
-
-		if (bucket) {
-			const listResult = await bucket.list({ prefix: `games/${projectId}/sessions/`, limit: 100 });
-			for (const obj of listResult.objects) {
-				const sessionObj = await bucket.get(obj.key);
-				if (sessionObj) {
-					try {
-						const data = (await sessionObj.json()) as SessionPayload;
-						if (data && Array.isArray(data.logs)) {
-							for (const log of data.logs) {
-								compiledLogs.push({
-									sessionId:
-										data.sessionId || obj.key.split('/').pop()?.replace('.json', '') || 'unknown',
-									eventName: log.event,
-									parsedPayload: (log.data as Record<string, unknown>) || {},
-									createdAt: log.timestamp || data.createdAt,
-									avgFps: data.avgFps ? String(data.avgFps) : '',
-									gpuRenderer: data.gpuRenderer || '',
-									sentiment: data.sentiment || '',
-									userComment: data.userComment || '',
-									hasCrashed: data.hasCrashed ? 'true' : 'false'
-								});
-							}
-						}
-					} catch {
-						// Skip corrupt files
-					}
-				}
-			}
-		}
-
-		const payloadKeysSet = new Set<string>();
-		for (const log of compiledLogs) {
-			const parsedPayload = log.parsedPayload;
-			if (parsedPayload && typeof parsedPayload === 'object' && !Array.isArray(parsedPayload)) {
-				Object.keys(parsedPayload).forEach((key) => payloadKeysSet.add(key));
-			}
-		}
-		const payloadKeys = Array.from(payloadKeysSet).sort();
-		const baseHeaders = [
-			'Session ID',
-			'Event Name',
-			'Timestamp',
-			'Avg FPS',
-			'GPU Renderer',
-			'Sentiment',
-			'User Comment',
-			'Has Crashed'
-		];
-		const headers = [...baseHeaders, ...payloadKeys];
-		const csvRows = [headers.map((h) => `"${h.replace(/"/g, '""')}"`).join(',')];
-
-		for (const log of compiledLogs) {
-			const formattedDate = new Date(log.createdAt).toISOString();
-			const row = [
-				log.sessionId,
-				log.eventName,
-				formattedDate,
-				log.avgFps,
-				log.gpuRenderer,
-				log.sentiment,
-				log.userComment,
-				log.hasCrashed
-			];
-
-			for (const key of payloadKeys) {
-				const val = log.parsedPayload[key];
-				if (val === undefined || val === null) {
-					row.push('');
-				} else if (typeof val === 'object') {
-					row.push(`"${JSON.stringify(val).replace(/"/g, '""')}"`);
-				} else {
-					row.push(`"${String(val).replace(/"/g, '""')}"`);
-				}
-			}
-			csvRows.push(
-				row
-					.map((field, idx) => {
-						if (idx >= baseHeaders.length) return field;
-						return `"${field.replace(/"/g, '""')}"`;
-					})
-					.join(',')
-			);
-		}
-
-		return c.text(csvRows.join('\n'), 200, {
-			'Content-Type': 'text/csv',
-			'Content-Disposition': `attachment; filename="project_${projectId}_export.csv"`
-		});
-	})
-	// GET /v1/projects/:id/export/json - Export session logs in JSON format
+	// GET /v1/projects/:id/export/json - Export project builds, pins & sessions as JSON
 	.get('/:id/export/json', async (c) => {
 		const user = c.get('user')!;
 		const projectId = c.req.param('id');
 		const db = createD1Client(c.env.DB);
 
-		await requireProjectAccess(db, projectId, user, 'viewer');
+		const { project } = await requireProjectAccess(db, projectId, user);
 
-		const bucket = c.env.GAMES_BUCKET;
-		type SessionPayload = {
-			sessionId: string;
-			createdAt: string | number;
-			avgFps?: number | null;
-			gpuRenderer?: string | null;
-			sentiment?: string | null;
-			userComment?: string | null;
-			hasCrashed?: boolean;
-			browserInfo?: string | null;
-			logs: Array<{ event: string; data: unknown; timestamp?: number }>;
-		};
+		const [builds, pins, sessions] = await Promise.all([
+			db
+				.select()
+				.from(schema.gameBuilds)
+				.where(eq(schema.gameBuilds.projectId, projectId))
+				.orderBy(desc(schema.gameBuilds.uploadedAt))
+				.all(),
+			db
+				.select()
+				.from(schema.playtestPins)
+				.where(eq(schema.playtestPins.projectId, projectId))
+				.orderBy(desc(schema.playtestPins.createdAt))
+				.all(),
+			db
+				.select()
+				.from(schema.telemetrySessions)
+				.where(eq(schema.telemetrySessions.projectId, projectId))
+				.orderBy(desc(schema.telemetrySessions.createdAt))
+				.all()
+		]);
 
-		const compiledLogs: {
-			sessionId: string;
-			eventName: string;
-			payload: unknown;
-			createdAt: string | number;
-			sessionMetadata: {
-				avgFps?: number | null;
-				gpuRenderer?: string | null;
-				sentiment?: string | null;
-				userComment?: string | null;
-				hasCrashed?: boolean;
-				browserInfo?: string | null;
-			};
-		}[] = [];
-
-		if (bucket) {
-			const listResult = await bucket.list({ prefix: `games/${projectId}/sessions/`, limit: 100 });
-			for (const obj of listResult.objects) {
-				const sessionObj = await bucket.get(obj.key);
-				if (sessionObj) {
-					try {
-						const data = (await sessionObj.json()) as SessionPayload;
-						if (data && Array.isArray(data.logs)) {
-							for (const log of data.logs) {
-								compiledLogs.push({
-									sessionId:
-										data.sessionId || obj.key.split('/').pop()?.replace('.json', '') || 'unknown',
-									eventName: log.event,
-									payload: log.data,
-									createdAt: log.timestamp || data.createdAt,
-									sessionMetadata: {
-										avgFps: data.avgFps || null,
-										gpuRenderer: data.gpuRenderer || null,
-										sentiment: data.sentiment || null,
-										userComment: data.userComment || null,
-										hasCrashed: !!data.hasCrashed,
-										browserInfo: data.browserInfo || null
-									}
-								});
-							}
-						}
-					} catch {
-						// Skip corrupt files
-					}
-				}
+		return c.json(
+			{
+				exportedAt: new Date().toISOString(),
+				project: { id: project.id, name: project.name, createdAt: project.createdAt },
+				builds,
+				pins,
+				sessions
+			},
+			200,
+			{
+				'Content-Disposition': `attachment; filename="project_${projectId}_export.json"`
 			}
-		}
-
-		return c.json(compiledLogs, 200, {
-			'Content-Disposition': `attachment; filename="project_${projectId}_export.json"`
-		});
-	})
-	// GET /v1/projects/:id/export/zip - Export session logs in ZIP archive
-	.get('/:id/export/zip', async (c) => {
-		const user = c.get('user')!;
-		const projectId = c.req.param('id');
-		const db = createD1Client(c.env.DB);
-
-		const { project } = await requireProjectAccess(db, projectId, user, 'viewer');
-
-		const bucket = c.env.GAMES_BUCKET;
-		const zipFiles: Record<string, Uint8Array> = {};
-
-		if (bucket) {
-			const prefix = `games/${projectId}/sessions/`;
-			const objectList = await bucket.list({ prefix, limit: 100 });
-
-			for (const obj of objectList.objects) {
-				const fileObj = await bucket.get(obj.key);
-				if (fileObj) {
-					const content = await fileObj.text();
-					const filename = obj.key.split('/').pop() || `${crypto.randomUUID()}.json`;
-					zipFiles[filename] = strToU8(content);
-				}
-			}
-		}
-
-		const readmeContent = `IsItFun Playtest Data Export\nProject: ${project.name} (ID: ${projectId})\nExported At: ${new Date().toISOString()}\n\nThis archive contains raw JSON playtest session logs collected from your HTML5 game builds.\n`;
-		zipFiles['README.txt'] = strToU8(readmeContent);
-
-		const zipUint8Array = zipSync(zipFiles);
-
-		return c.body(zipUint8Array, 200, {
-			'Content-Type': 'application/zip',
-			'Content-Disposition': `attachment; filename="playtests-${projectId}-${Date.now()}.zip"`
-		});
-	})
-	// POST /v1/projects/:id/transfer - Transfer project to another organization
-	.post(
-		'/:id/transfer',
-		vValidator('json', v.object({ targetOrganizationId: v.string() })),
-		async (c) => {
-			const user = c.get('user')!;
-			const projectId = c.req.param('id');
-			const { targetOrganizationId } = c.req.valid('json');
-			const db = createD1Client(c.env.DB);
-
-			// Must be admin/owner of current project
-			await requireProjectAccess(db, projectId, user, 'admin');
-
-			// Must be admin/owner of target organization
-			const { organization: targetOrg } = await requireOrgAccess(
-				db,
-				targetOrganizationId,
-				user,
-				'admin'
-			);
-
-			// Check target organization project quota
-			if (targetOrg.tier !== 'team') {
-				const activeProjects = await db
-					.select()
-					.from(schema.projects)
-					.where(eq(schema.projects.organizationId, targetOrganizationId))
-					.all();
-
-				if (activeProjects.length >= TierLimits.free.maxActiveProjects) {
-					return c.json(
-						{ error: 'Target organization has reached its project limit under the free tier.' },
-						400
-					);
-				}
-			}
-
-			await db
-				.update(schema.projects)
-				.set({ organizationId: targetOrganizationId })
-				.where(eq(schema.projects.id, projectId));
-
-			return c.json({ success: true, organizationId: targetOrganizationId });
-		}
-	);
+		);
+	});

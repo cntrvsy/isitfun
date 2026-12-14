@@ -1,13 +1,17 @@
 import { defineConfig } from 'drizzle-kit';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
+
+const currentDir =
+	typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
 
 function getLocalD1Path(): string | null {
-	// Look up local D1 path from apps/api or root .wrangler
+	// Look up local D1 path from apps/api or root .wrangler relative to package root
 	const potentialPaths = [
-		path.resolve('../../apps/api/.wrangler/state/v3/d1'),
-		path.resolve('.wrangler/state/v3/d1'),
-		path.resolve('../../.wrangler/state/v3/d1')
+		path.resolve(currentDir, '../../apps/api/.wrangler/state/v3/d1'),
+		path.resolve(currentDir, '.wrangler/state/v3/d1'),
+		path.resolve(currentDir, '../../.wrangler/state/v3/d1')
 	];
 
 	for (const d1Dir of potentialPaths) {

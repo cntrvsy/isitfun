@@ -1,26 +1,53 @@
 <script lang="ts">
-	import { createProject } from '../../../routes/(app)/portal/dashboard/dashboard.remote';
-	import { X, KeyRound, AlertCircle } from '@lucide/svelte';
+	import { enhance } from '$app/forms';
+	import { X, Lock, Globe, AlertCircle } from '@lucide/svelte';
 
-	let { show = $bindable(false), organizationId = '' } = $props();
+	let { show = $bindable(false) } = $props<{ show?: boolean }>();
 	let errorMessage = $state<string | null>(null);
+	let isSubmitting = $state(false);
+	let accessMode = $state<'key_gated' | 'public'>('key_gated');
+
+	function closeModal() {
+		show = false;
+		errorMessage = null;
+		accessMode = 'key_gated';
+	}
 </script>
 
+<svelte:window
+	onkeydown={(e) => {
+		if (show && e.key === 'Escape') {
+			closeModal();
+		}
+	}}
+/>
+
 {#if show}
+	<!-- svelte-ignore a11y_click_events_have_key_events -->
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="create-project-title"
+		tabindex="-1"
+		onclick={(e) => {
+			if (e.target === e.currentTarget) closeModal();
+		}}
+		class="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/80 p-4 backdrop-blur-sm"
 	>
 		<div
-			class="relative w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+			class="relative w-full max-w-lg overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-2xl"
 		>
-			<header class="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-				<h3 class="text-lg font-bold tracking-tight text-slate-900">Create New Playtest</h3>
+			<header
+				class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/70 px-6 py-4"
+			>
+				<h3 id="create-project-title" class="text-sm font-bold tracking-tight text-zinc-100">
+					New Project
+				</h3>
 				<button
-					onclick={() => {
-						show = false;
-						errorMessage = null;
-					}}
-					class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+					type="button"
+					onclick={closeModal}
+					class="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
 					aria-label="Close modal"
 				>
 					<X class="h-4 w-4" />
@@ -28,76 +55,120 @@
 			</header>
 
 			<form
-				{...createProject.enhance(async ({ submit, element }: any) => {
+				method="POST"
+				action="?/createProject"
+				use:enhance={() => {
+					isSubmitting = true;
 					errorMessage = null;
-					try {
-						if (await submit()) {
-							show = false;
-							element.reset();
-						} else {
-							errorMessage = 'Failed to create project. Free tier is limited to 1 active project.';
+					return async ({ result, update, formElement }) => {
+						isSubmitting = false;
+						if (result.type === 'failure') {
+							errorMessage =
+								(result.data && typeof result.data === 'object' && 'error' in result.data
+									? String(result.data.error)
+									: null) || 'Failed to create project.';
+						} else if (result.type === 'success' || result.type === 'redirect') {
+							closeModal();
+							formElement.reset();
 						}
-					} catch (e: any) {
-						errorMessage = e?.message || 'An unexpected error occurred while creating project.';
-					}
-				})}
+						await update();
+					};
+				}}
 				class="space-y-5 p-6"
 			>
 				{#if errorMessage}
 					<div
-						class="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800"
+						class="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300"
 					>
 						<AlertCircle class="h-4 w-4 shrink-0" />
 						<span>{errorMessage}</span>
 					</div>
 				{/if}
 
-				{#if organizationId}
-					<input type="hidden" name="organizationId" value={organizationId} />
-				{/if}
 				<div>
-					<label class="mb-1.5 block text-xs font-semibold text-slate-700" for="project-name">
+					<label
+						class="mb-1.5 block font-mono text-[11px] font-semibold tracking-wider text-zinc-400 uppercase"
+						for="project-name"
+					>
 						Project Name
 					</label>
 					<input
 						id="project-name"
-						placeholder="e.g. My Amazing Platformer"
-						class="w-full rounded-lg border border-slate-200 px-3.5 py-2.5 text-xs text-slate-900 placeholder-slate-400 transition-all focus:border-purple-600 focus:outline-none"
+						name="name"
+						type="text"
+						placeholder="e.g. Neon Drift Prototype"
+						class="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-600 focus:border-amber-400 focus:ring-0 focus:outline-none"
 						required
-						{...createProject.fields.name.as('text')}
 					/>
 				</div>
 
-				<div class="rounded-xl border border-purple-100 bg-purple-50/60 p-4">
-					<div class="flex items-start gap-3">
-						<KeyRound class="mt-0.5 h-4 w-4 shrink-0 text-purple-600" />
-						<div>
-							<span class="block text-xs font-bold text-slate-900">Access Key Protection</span>
-							<span class="mt-0.5 block text-[11px] leading-relaxed text-slate-600">
-								A default playtest access key with 20 uses will be generated automatically. You can
-								create custom keys, set expiry dates, or allow unlimited testers in the project
-								settings.
-							</span>
-						</div>
-					</div>
-				</div>
+				<fieldset class="space-y-2">
+					<legend
+						class="font-mono text-[11px] font-semibold tracking-wider text-zinc-400 uppercase"
+					>
+						Access Mode
+					</legend>
+					<div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+						<label
+							class="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3.5 transition-colors {accessMode === 'key_gated'
+								? 'border-amber-400/60 bg-amber-500/10'
+								: 'border-zinc-800 bg-zinc-950/70 hover:border-zinc-700'}"
+						>
+							<input
+								type="radio"
+								name="accessMode"
+								value="key_gated"
+								bind:group={accessMode}
+								class="mt-0.5 text-amber-400 focus:ring-amber-400"
+							/>
+							<div>
+								<span class="flex items-center gap-1.5 text-xs font-bold text-zinc-100">
+									<Lock class="h-3.5 w-3.5 text-amber-400" /> Key-gated
+								</span>
+								<span class="mt-1 block text-[11px] leading-relaxed text-zinc-400">
+									Generates a 100-use invite key automatically.
+								</span>
+							</div>
+						</label>
 
-				<footer class="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+						<label
+							class="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3.5 transition-colors {accessMode === 'public'
+								? 'border-emerald-400/60 bg-emerald-500/10'
+								: 'border-zinc-800 bg-zinc-950/70 hover:border-zinc-700'}"
+						>
+							<input
+								type="radio"
+								name="accessMode"
+								value="public"
+								bind:group={accessMode}
+								class="mt-0.5 text-emerald-400 focus:ring-emerald-400"
+							/>
+							<div>
+								<span class="flex items-center gap-1.5 text-xs font-bold text-zinc-100">
+									<Globe class="h-3.5 w-3.5 text-emerald-400" /> Public link
+								</span>
+								<span class="mt-1 block text-[11px] leading-relaxed text-zinc-400">
+									Anyone with the playtest URL can launch immediately.
+								</span>
+							</div>
+						</label>
+					</div>
+				</fieldset>
+
+				<footer class="flex items-center justify-end gap-2 border-t border-zinc-800 pt-4">
 					<button
 						type="button"
-						onclick={() => {
-							show = false;
-							errorMessage = null;
-						}}
-						class="rounded-lg px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+						onclick={closeModal}
+						class="rounded-lg px-4 py-2 text-xs font-semibold text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
 					>
 						Cancel
 					</button>
 					<button
 						type="submit"
-						class="rounded-lg bg-slate-900 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-slate-800"
+						disabled={isSubmitting}
+						class="rounded-lg bg-amber-400 px-5 py-2 text-xs font-bold text-zinc-950 transition-colors hover:bg-amber-300 disabled:opacity-50"
 					>
-						Create Project
+						{isSubmitting ? 'Creating...' : 'Create Project'}
 					</button>
 				</footer>
 			</form>

@@ -2,7 +2,7 @@ import { unzip } from 'fflate';
 
 export interface UploadOptions {
 	projectId: string;
-	isFree: boolean;
+	versionString?: string;
 	onProgress: (
 		progress: number,
 		uploadedCount: number,
@@ -21,23 +21,12 @@ export class UploadManager {
 	}
 
 	async uploadZip(file: File): Promise<void> {
-		const { projectId, isFree, onProgress, onSuccess, onError } = this.options;
+		const { projectId, versionString, onProgress, onSuccess, onError } = this.options;
 
-		// 1. Hard maximum limit for game vertical slices (100MB)
-		if (file.size > 100 * 1024 * 1024) {
+		// Free Public Beta limit (250 MB)
+		if (file.size > 250 * 1024 * 1024) {
 			onError(
-				`File size exceeds maximum 100 MB limit (${(file.size / (1024 * 1024)).toFixed(1)} MB). isitfun is tailored for web game vertical slices and small playtest builds.`
-			);
-			return;
-		}
-
-		// 2. Free tier size check (40MB)
-		if (isFree && file.size > 40 * 1024 * 1024) {
-			onError(
-				`Free Jammer Tier projects are limited to a maximum ZIP file size of 40 MB. Selected file is ${(
-					file.size /
-					(1024 * 1024)
-				).toFixed(1)} MB. Please upgrade to a Project Pass to upload larger builds.`
+				`File size exceeds maximum 250 MB beta limit (${(file.size / (1024 * 1024)).toFixed(1)} MB).`
 			);
 			return;
 		}
@@ -86,7 +75,7 @@ export class UploadManager {
 					const initRes = await fetch(`/v1/projects/${projectId}/builds/init`, {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json' },
-						body: JSON.stringify({ versionString: '1.0.0' })
+						body: JSON.stringify({ versionString: versionString?.trim() || '1.0.0' })
 					});
 
 					if (!initRes.ok) {

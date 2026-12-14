@@ -75,7 +75,7 @@ isitfun/
 │   │   │   └── index.ts               # Worker entrypoint & native DO export
 │   │   └── wrangler.jsonc             # D1, R2, KV & DO Cloudflare bindings
 │   │
-│   └── web/                           # Frontend Cloudflare Worker (SvelteKit 5 + DaisyUI)
+│   └── web/                           # Frontend Cloudflare Worker (SvelteKit 5 + Tailwind CSS v4)
 │       ├── src/
 │       │   ├── lib/components/        # Svelte 5 runes UI components
 │       │   ├── routes/                # (website), (auth), (portal)
@@ -138,10 +138,13 @@ Migrations are managed with Drizzle Kit targeting Cloudflare D1:
 # Generate new SQL migration from schema modifications
 npm run db:generate
 
-# Apply migrations to local Miniflare D1 SQLite database
+# Apply migrations to local Miniflare D1 SQLite database (via Wrangler)
 npm run db:migrate
 
-# Push schema directly to local dev database (prototyping)
+# Apply migrations to production remote Cloudflare D1 database
+npm run db:migrate:remote
+
+# Generate SQL migration and immediately apply locally
 npm run db:sync
 ```
 

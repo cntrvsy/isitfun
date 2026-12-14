@@ -29,7 +29,6 @@
 		"@libsql/client": "^0.17.2",
 		"@opentelemetry/api": "^1.9.1",
 		"@playwright/test": "^1.58.2",
-		"@sveltejs/adapter-auto": "^8.0.0-next.3",
 		"@sveltejs/adapter-cloudflare": "^8.0.0-next.6",
 		"@sveltejs/kit": "^3.0.0-next.23",
 		"@sveltejs/vite-plugin-svelte": "^7.3.0",
@@ -37,11 +36,10 @@
 		"@tailwindcss/typography": "^0.5.19",
 		"@tailwindcss/vite": "^4.2.2",
 		"@types/better-sqlite3": "^7.6.13",
-		"@types/d3-scale": "^4.0.9",
 		"@types/node": "^22.19.15",
 		"@vitest/browser-playwright": "^4.0.18",
 		"better-auth": "^1.6.23",
-		"drizzle-kit": "^0.31.8",
+		"better-sqlite3": "^12.6.2",
 		"drizzle-orm": "^0.45.1",
 		"eslint": "^9.39.2",
 		"eslint-config-prettier": "^10.1.8",
@@ -63,23 +61,14 @@
 		"wrangler": "^4.76.0"
 	},
 	"dependencies": {
-		"@devmischief/shaders-svelte": "^0.0.9",
 		"@isitfun/db": "*",
 		"@isitfun/shared": "*",
 		"@lucide/svelte": "^1.16.0",
-		"@tanstack/svelte-table": "^9.1.2",
-		"better-sqlite3": "^12.6.2",
-		"d3-scale": "^4.0.2",
-		"daisyui": "^5.5.19",
-		"drizzle-valibot": "^0.4.2",
+		"@sentry/cloudflare": "^11.10.0",
+		"@sentry/sveltekit": "^11.10.0",
 		"fflate": "^0.8.3",
 		"hono": "^4.7.4",
-		"layerchart": "^2.0.2",
 		"resend": "^6.18.0",
-		"svix": "^1.99.1",
 		"valibot": "^1.4.0"
-	},
-	"allowScripts": {
-		"better-sqlite3@12.10.0": true
 	}
 }

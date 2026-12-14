@@ -1,7 +1,15 @@
 import { redirect, error } from '@sveltejs/kit';
 import { sequence, type Handle } from '@sveltejs/kit/hooks';
+import {
+	initCloudflareSentryHandle,
+	sentryHandle,
+	handleErrorWithSentry
+} from '@sentry/sveltekit';
 import { createApiClient } from '#lib/api/client.js';
 import { getApiBaseUrl } from '#lib/api/config.js';
+
+const SENTRY_DSN =
+	'https://52b6021f8a6d08db031cd2689e11301c@o4512364209569792.ingest.de.sentry.io/4512364286443600';
 
 // 0. Zero-Bill Drifter Cache & Early Edge Kill-Switch
 // Caches the KV lookup per Worker isolate instance for 60s (and uses KV edge cacheTtl: 60)
@@ -48,25 +56,13 @@ export const handleDrifterEarly: Handle = async ({ event, resolve }) => {
 	return resolve(event);
 };
 
-// 1. Service Binding Gateway: transparently reverse-proxy /v1/*, /play/*, and legacy endpoints to Hono worker
+// 1. Service Binding Gateway: transparently reverse-proxy /v1/* and /play/* to Hono worker
 export const handleGateway: Handle = async ({ event, resolve }) => {
 	const pathname = event.url.pathname;
 
-	// Support /v1/*, /play/*, and legacy /api endpoints routing to the API worker
-	if (pathname.startsWith('/v1') || pathname.startsWith('/play') || pathname.startsWith('/api')) {
+	if (pathname.startsWith('/v1') || pathname.startsWith('/play')) {
 		const apiBinding = event.platform?.env?.API;
-
-		// Map legacy /api paths to /v1
-		let targetPath = pathname;
-		if (targetPath.startsWith('/api/games')) {
-			targetPath = targetPath.replace('/api/games', '/v1/projects');
-		} else if (targetPath.startsWith('/api/auth')) {
-			targetPath = targetPath.replace('/api/auth', '/v1/auth');
-		} else if (targetPath.startsWith('/api/telemetry')) {
-			targetPath = targetPath.replace('/api/telemetry', '/v1/telemetry');
-		} else if (targetPath.startsWith('/api/webhooks')) {
-			targetPath = targetPath.replace('/api/webhooks', '/v1/webhooks');
-		}
+		const targetPath = pathname;
 
 		if (import.meta.env.DEV) {
 			const apiBase = getApiBaseUrl(event.platform);
@@ -112,10 +108,7 @@ export const handleGateway: Handle = async ({ event, resolve }) => {
 		}
 
 		if (apiBinding) {
-			const targetUrl = new URL(event.request.url);
-			targetUrl.pathname = targetPath;
-			const proxyRequest = new Request(targetUrl.toString(), event.request);
-			return apiBinding.fetch(proxyRequest);
+			return apiBinding.fetch(event.request);
 		}
 	}
 
@@ -159,23 +152,13 @@ export const handleSession: Handle = async ({ event, resolve }) => {
 				event.locals.user = sessionData.user;
 				event.locals.session = sessionData.session;
 
-				// Resolve any pending organization invite token for authenticated users
-				const pendingInviteToken = event.cookies.get('pending_invite_token');
-				if (pendingInviteToken) {
-					try {
-						await event.locals.api.v1.orgs.invites.accept.$post({
-							json: { token: pendingInviteToken }
-						});
-					} catch (err) {
-						console.warn('[Invite] Failed to auto-accept pending invite token:', err);
-					} finally {
-						event.cookies.delete('pending_invite_token', { path: '/' });
-					}
-				}
-
 				// Redirect authenticated users away from /auth and /auth/login
 				const path = event.url.pathname.replace(/\/$/, '');
 				if (path === '/auth' || path === '/auth/login') {
+					const callbackURL = event.url.searchParams.get('callbackURL');
+					if (callbackURL && callbackURL.startsWith('/portal')) {
+						return redirect(302, callbackURL);
+					}
 					if (event.locals.user.role === 'admin') {
 						return redirect(302, '/portal/admin');
 					} else {
@@ -198,7 +181,8 @@ export const handleSession: Handle = async ({ event, resolve }) => {
 	// 🔐 Centralized Sub-tree Route & RBAC Guards
 	if (event.url.pathname.startsWith('/portal')) {
 		if (!event.locals.user) {
-			return redirect(302, '/auth');
+			const dest = `${event.url.pathname}${event.url.search}`;
+			return redirect(302, `/auth?callbackURL=${encodeURIComponent(dest)}`);
 		}
 
 		const userRole = event.locals.user.role;
@@ -231,6 +215,7 @@ export const handleSecurity: Handle = async ({ event, resolve }) => {
 				const destPath = event.url.pathname;
 				if (
 					destPath.startsWith('/portal') ||
+					(destPath.startsWith('/v1') && !destPath.startsWith('/v1/telemetry')) ||
 					(destPath.startsWith('/api') && !destPath.startsWith('/api/telemetry'))
 				) {
 					return new Response(
@@ -269,8 +254,21 @@ export const handleDrifter: Handle = async ({ event, resolve }) => {
 
 export const handle: Handle = sequence(
 	handleDrifterEarly,
+	initCloudflareSentryHandle({
+		dsn: SENTRY_DSN,
+		environment: import.meta.env.DEV ? 'development' : 'production',
+		tracesSampleRate: import.meta.env.DEV ? 1.0 : 0.1,
+		initialScope: {
+			tags: {
+				service: 'web-ssr'
+			}
+		}
+	}),
+	sentryHandle(),
+	handleSecurity,
 	handleGateway,
 	handleSession,
-	handleDrifter,
-	handleSecurity
+	handleDrifter
 );
+
+export const handleError = handleErrorWithSentry();

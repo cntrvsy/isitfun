@@ -37,6 +37,8 @@ export function guessContentType(filePath: string): string {
 			return 'image/jpeg';
 		case 'svg':
 			return 'image/svg+xml';
+		case 'webp':
+			return 'image/webp';
 		case 'mp3':
 			return 'audio/mpeg';
 		case 'ogg':

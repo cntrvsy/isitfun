@@ -1,18 +1,21 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { sentry } from '@sentry/hono/cloudflare';
 import { createD1Client, sql } from '@isitfun/db';
 import { TelemetrySessionDO } from './durable-objects/TelemetrySessionDO';
 import type { AppEnv } from './types';
-import { authRouter, profileRouter } from './routes/identity';
+import { authRouter } from './routes/identity';
 import { projectsRouter, playRouter, telemetryRouter } from './routes/games';
-import { orgsRouter, dashboardRouter } from './routes/workspace';
-import { billingRouter, webhooksRouter } from './routes/billing';
+import { dashboardRouter } from './routes/workspace';
 import { adminRouter } from './routes/admin';
 import { runLogDecay } from './lib/log-decay';
 
 // 1. Native Durable Object export for Cloudflare Workers
 export { TelemetrySessionDO };
 export type { AppEnv };
+
+const DEFAULT_SENTRY_DSN =
+	'https://52b6021f8a6d08db031cd2689e11301c@o4512364209569792.ingest.de.sentry.io/4512364286443600';
 
 const app = new Hono<AppEnv>();
 
@@ -56,6 +59,22 @@ app.use('*', async (c, next) => {
 	return next();
 });
 
+// 1.8. Sentry Error Monitoring & Tracing (after Drifter gate so blocked traffic costs 0 Sentry quota)
+app.use(
+	'*',
+	sentry(app, (env) => ({
+		dsn: env.SENTRY_DSN ?? DEFAULT_SENTRY_DSN,
+		enabled: env.ENVIRONMENT !== 'test',
+		environment: env.ENVIRONMENT || 'production',
+		tracesSampleRate: env.ENVIRONMENT === 'development' ? 1.0 : 0.1,
+		initialScope: {
+			tags: {
+				service: 'api'
+			}
+		}
+	}))
+);
+
 // 2. Global CORS with credentials support for frontend
 app.use('*', async (c, next) => {
 	const originHeader = c.req.header('origin') || '';
@@ -71,7 +90,7 @@ app.use('*', async (c, next) => {
 	const corsMiddleware = cors({
 		origin: allowed.includes(originHeader) ? originHeader : allowed[0] || '*',
 		credentials: true,
-		allowHeaders: ['Content-Type', 'Authorization', 'creem-signature', 'range'],
+		allowHeaders: ['Content-Type', 'Authorization', 'range'],
 		allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 		exposeHeaders: ['Content-Range', 'Content-Length', 'Accept-Ranges', 'Set-Cookie']
 	});
@@ -121,12 +140,8 @@ const v1 = new Hono<AppEnv>()
 	.route('/auth', authRouter)
 	.route('/telemetry', telemetryRouter)
 	.route('/projects', projectsRouter)
-	.route('/orgs', orgsRouter)
-	.route('/webhooks', webhooksRouter)
 	.route('/dashboard', dashboardRouter)
-	.route('/profile', profileRouter)
-	.route('/admin', adminRouter)
-	.route('/billing', billingRouter);
+	.route('/admin', adminRouter);
 
 // 4. Mount routes with types preserved
 const routes = app.route('/v1', v1).route('/play', playRouter).route('/v1/play', playRouter);

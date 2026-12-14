@@ -2,8 +2,6 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createD1Client, schema } from '@isitfun/db';
 import type { Bindings } from '../types';
-import { sendPasswordResetEmail, sendVerificationEmail } from './email';
-import { ensurePersonalOrganization } from './orgs';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const authCache = new WeakMap<object, any>();
@@ -15,9 +13,18 @@ export function getAuth(env: Bindings, requestURL?: string) {
 	}
 
 	const db = createD1Client(env.DB);
-	const baseURL =
-		env.BETTER_AUTH_URL ||
-		(requestURL ? new URL(requestURL).origin : 'https://isitfun.frstudios.co.ke');
+	let requestOrigin = '';
+	if (requestURL) {
+		try {
+			const parsed = new URL(requestURL);
+			if (parsed.hostname !== 'api.internal') {
+				requestOrigin = parsed.origin;
+			}
+		} catch {
+			requestOrigin = '';
+		}
+	}
+	const baseURL = env.BETTER_AUTH_URL || requestOrigin || 'https://isitfun.frstudios.co.ke';
 
 	const trustedOrigins = [
 		'https://isitfun.frstudios.co.ke',
@@ -44,7 +51,18 @@ export function getAuth(env: Bindings, requestURL?: string) {
 		};
 	}
 
-	const isDev = env.ENVIRONMENT === 'development' || env.ENVIRONMENT === 'test';
+	let isLocalRequest = false;
+	if (requestURL) {
+		try {
+			isLocalRequest = ['localhost', '127.0.0.1'].includes(new URL(requestURL).hostname);
+		} catch {
+			isLocalRequest = false;
+		}
+	}
+	const isDev =
+		env.ENVIRONMENT === 'development' ||
+		env.ENVIRONMENT === 'test' ||
+		(isLocalRequest && env.ENVIRONMENT !== 'production');
 	const secret = env.BETTER_AUTH_SECRET;
 	if (!isDev && (!secret || secret === 'dev-secret-change-in-production')) {
 		throw new Error(
@@ -67,28 +85,12 @@ export function getAuth(env: Bindings, requestURL?: string) {
 			}
 		}),
 		trustedOrigins,
-		emailAndPassword: {
-			enabled: true,
-			disableSignUp: true,
-			async sendResetPassword({ user, url }) {
-				await sendPasswordResetEmail({
-					apiKey: env.RESEND_API_KEY,
-					from: env.RESEND_FROM_EMAIL,
-					to: user.email,
-					url
-				});
-			}
-		},
-		emailVerification: {
-			sendVerificationEmail: async ({ user, url }) => {
-				await sendVerificationEmail({
-					apiKey: env.RESEND_API_KEY,
-					from: env.RESEND_FROM_EMAIL,
-					to: user.email,
-					url
-				});
-			}
-		},
+		emailAndPassword: isDev
+			? {
+					enabled: true,
+					requireEmailVerification: false
+				}
+			: undefined,
 		socialProviders: Object.keys(socialProviders).length > 0 ? socialProviders : undefined,
 		user: {
 			additionalFields: {
@@ -99,24 +101,11 @@ export function getAuth(env: Bindings, requestURL?: string) {
 				}
 			}
 		},
-		databaseHooks: {
-			user: {
-				create: {
-					after: async (newUser) => {
-						try {
-							await ensurePersonalOrganization(db, newUser);
-						} catch (err) {
-							console.error('[auth] Failed to auto-create personal organization:', err);
-						}
-					}
-				}
-			}
-		},
 		advanced: {
 			defaultCookieAttributes: {
 				path: '/',
 				sameSite: 'lax',
-				secure: true
+				secure: !isDev
 			}
 		}
 	});

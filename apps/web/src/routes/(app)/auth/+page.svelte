@@ -1,41 +1,15 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { authClient } from '#lib/auth-client.js';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { AlertCircle, ArrowLeft, Loader2, Terminal, Shield, UserCheck } from '@lucide/svelte';
 
-	// Sign-in states (Admin/Staff email & password)
-	let signInEmailVal = $state('');
-	let signInPasswordVal = $state('');
-	let signInLoading = $state(false);
-	let signInError = $state<string | null>(null);
+	let { data, form } = $props();
 
-	// Social sign-in state
 	let socialLoading = $state<'github' | 'google' | null>(null);
-
-	async function handleSignIn(e: SubmitEvent) {
-		e.preventDefault();
-		signInLoading = true;
-		signInError = null;
-
-		try {
-			const { error } = await authClient.signIn.email({
-				email: signInEmailVal,
-				password: signInPasswordVal,
-				callbackURL: '/portal/dashboard'
-			});
-
-			if (error) {
-				signInError = error.message || 'Invalid email or password';
-			} else {
-				await invalidateAll();
-				await goto(resolve('/(app)/portal/dashboard'));
-			}
-		} catch (err: unknown) {
-			signInError = (err as Error)?.message || 'Invalid email or password';
-		} finally {
-			signInLoading = false;
-		}
-	}
+	let devLoading = $state<string | null>(null);
+	let signInError = $state<string | null>(null);
+	const displayError = $derived(signInError || form?.error || null);
 
 	async function handleSocialSignIn(provider: 'github' | 'google') {
 		socialLoading = provider;
@@ -43,7 +17,7 @@
 		try {
 			await authClient.signIn.social({
 				provider,
-				callbackURL: '/portal/dashboard'
+				callbackURL: data.callbackURL || '/portal/dashboard'
 			});
 		} catch (err: unknown) {
 			signInError = (err as Error)?.message || `Failed to sign in with ${provider}`;
@@ -53,63 +27,61 @@
 </script>
 
 <svelte:head>
-	<title>Sign In | IsItFun</title>
+	<title>Sign in — IsItFun</title>
 	<meta
 		name="description"
-		content="Sign in to your IsItFun playtesting and game developer account."
+		content="Sign in to IsItFun to upload browser builds, collect screenshot pins, and compare versions."
 	/>
 </svelte:head>
 
-<div class="flex min-h-[85vh] items-center justify-center p-4">
-	<div
-		class="card w-full max-w-md overflow-hidden border border-base-200 bg-base-100/90 shadow-2xl backdrop-blur-md"
-	>
-		<!-- Card Top Visual Accent -->
-		<div class="h-2.5 bg-linear-to-r from-primary via-secondary to-accent"></div>
+<div class="flex min-h-[85vh] flex-col items-center justify-center p-6">
+	<div class="w-full max-w-md overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/90 shadow-2xl">
+		<div class="flex items-center justify-between border-b border-zinc-800 bg-zinc-950/70 px-6 py-3">
+			<div class="flex items-center gap-2.5">
+				<span
+					class="flex h-6 w-6 items-center justify-center rounded-md border border-amber-500/30 bg-amber-500/10"
+					aria-hidden="true"
+				>
+					<span class="h-2 w-2 rounded-xs bg-amber-400"></span>
+				</span>
+				<span class="text-xs font-bold tracking-tight text-zinc-100">IsItFun</span>
+			</div>
+			<span class="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-400">
+				Beta
+			</span>
+		</div>
 
-		<div class="card-body gap-6 px-6 py-8 sm:px-8">
+		<div class="space-y-6 px-6 py-8 sm:px-8">
 			<div class="space-y-2 text-center">
-				<h1 class="text-3xl font-extrabold tracking-tight text-primary sm:text-4xl">IsItFun</h1>
-				<p class="text-sm text-base-content/70 italic">
-					Playtest games. Deliver feedback. Build better games.
+				<h1 class="text-2xl font-extrabold tracking-tight text-zinc-100">Sign in to IsItFun</h1>
+				<p class="text-sm text-zinc-400">
+					Upload browser builds, collect screenshot pins, and compare versions.
 				</p>
 			</div>
 
-			{#if signInError}
-				<div class="alert py-2.5 text-xs alert-error shadow-md">
-					<svg
-						xmlns="http://www.w3.org/2000/svg"
-						class="h-4 w-4 shrink-0 stroke-current"
-						fill="none"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"
-						/>
-					</svg>
-					<span>{signInError}</span>
+			{#if displayError}
+				<div
+					class="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-medium text-rose-300"
+				>
+					<AlertCircle class="h-4 w-4 shrink-0 text-rose-400" />
+					<span>{displayError}</span>
 				</div>
 			{/if}
 
-			<!-- PRIMARY OAUTH SIGN-IN (FOR USERS & DEVELOPERS) -->
 			<div class="space-y-3">
-				<!-- GitHub -->
 				<button
 					type="button"
 					onclick={() => handleSocialSignIn('github')}
 					disabled={socialLoading !== null}
-					class="btn flex w-full items-center justify-center gap-2.5 shadow-sm transition-transform btn-neutral hover:scale-[1.01] active:scale-95 sm:btn-md"
+					class="flex w-full items-center justify-center gap-2.5 rounded-lg bg-zinc-100 px-4 py-3 text-xs font-bold text-zinc-950 transition-colors hover:bg-white disabled:opacity-50"
 				>
 					{#if socialLoading === 'github'}
-						<span class="loading loading-xs loading-spinner"></span>
+						<Loader2 class="h-4 w-4 animate-spin" />
 					{:else}
 						<svg
 							xmlns="http://www.w3.org/2000/svg"
-							width="20"
-							height="20"
+							width="17"
+							height="17"
 							viewBox="0 0 24 24"
 							fill="currentColor"
 						>
@@ -121,17 +93,16 @@
 					<span>Continue with GitHub</span>
 				</button>
 
-				<!-- Google -->
 				<button
 					type="button"
 					onclick={() => handleSocialSignIn('google')}
 					disabled={socialLoading !== null}
-					class="btn flex w-full items-center justify-center gap-2.5 border-base-300 shadow-xs transition-transform btn-outline hover:scale-[1.01] active:scale-95 sm:btn-md"
+					class="flex w-full items-center justify-center gap-2.5 rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-xs font-semibold text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-zinc-900 disabled:opacity-50"
 				>
 					{#if socialLoading === 'google'}
-						<span class="loading loading-xs loading-spinner"></span>
+						<Loader2 class="h-4 w-4 animate-spin text-zinc-400" />
 					{:else}
-						<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 48 48">
+						<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 48 48">
 							<path
 								fill="#FFC107"
 								d="M43.611,20.083H42V20H24v8h11.303c-1.649,4.657-6.08,8-11.303,8c-6.627,0-12-5.373-12-12c0-6.627,5.373-12,12-12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C12.955,4,4,12.955,4,24s8.955,20,20,20s20-8.955,20-20C44,22.659,43.862,21.35,43.611,20.083z"
@@ -152,104 +123,102 @@
 					{/if}
 					<span>Continue with Google</span>
 				</button>
+
+				<p class="pt-1 text-center font-mono text-[11px] text-zinc-500">
+					Open beta · No credit card required.
+				</p>
 			</div>
 
-			<!-- ADMIN / EMAIL SIGN-IN COLLAPSIBLE -->
-			<div class="divider my-0 text-[11px] font-semibold text-base-content/40 uppercase">or</div>
-
-			<details class="collapse-arrow collapse rounded-xl border border-base-200/80 bg-base-200/30">
-				<summary
-					class="collapse-title cursor-pointer text-xs font-medium text-base-content/70 select-none hover:text-base-content"
-				>
-					<div class="flex items-center gap-2">
-						<svg
-							xmlns="http://www.w3.org/2000/svg"
-							class="h-3.5 w-3.5 opacity-60"
-							fill="none"
-							viewBox="0 0 24 24"
-							stroke="currentColor"
+			{#if import.meta.env.DEV && data.isDev}
+				<div class="border-t border-dashed border-zinc-800 pt-5">
+					<div class="mb-3 flex items-center justify-between">
+						<span
+							class="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold tracking-wider text-amber-400 uppercase"
 						>
-							<path
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								stroke-width="2"
-								d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-							/>
-						</svg>
-						<span>Admin & Staff Sign In</span>
+							<Terminal class="h-3.5 w-3.5" /> Local Dev Quick Sign-In
+						</span>
+						<span class="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
+							DEV ONLY
+						</span>
 					</div>
-				</summary>
-				<div class="collapse-content pt-2">
-					<form onsubmit={handleSignIn} class="space-y-3">
-						<div class="form-control">
-							<label class="label py-1" for="signin-email">
-								<span class="label-text text-xs font-semibold">Admin Email</span>
-							</label>
-							<input
-								id="signin-email"
-								type="email"
-								placeholder="admin@example.com"
-								class="input-bordered input input-sm w-full"
-								bind:value={signInEmailVal}
-								required
-							/>
-						</div>
 
-						<div class="form-control">
-							<div class="flex items-center justify-between py-1">
-								<label class="label py-0" for="signin-password">
-									<span class="label-text text-xs font-semibold">Password</span>
-								</label>
-								<a
-									href={resolve('/(app)/auth/forgot-password')}
-									class="link text-xs link-primary hover:underline"
-								>
-									Forgot Password?
-								</a>
-							</div>
-							<input
-								id="signin-password"
-								type="password"
-								placeholder="••••••••"
-								class="input-bordered input input-sm w-full"
-								bind:value={signInPasswordVal}
-								required
-							/>
-						</div>
+					<form
+						method="POST"
+						action="?/devLogin"
+						class="space-y-2"
+						use:enhance={({ submitter }) => {
+							const persona =
+								submitter instanceof HTMLButtonElement ? submitter.value : 'developer';
+							devLoading = persona;
+							signInError = null;
+							return async ({ update }) => {
+								devLoading = null;
+								await update();
+							};
+						}}
+					>
+						<input type="hidden" name="callbackURL" value={data.callbackURL} />
 
 						<button
 							type="submit"
-							class="btn mt-2 btn-block shadow-md transition-transform btn-sm btn-primary hover:scale-[1.01] active:scale-95"
-							disabled={signInLoading}
+							name="persona"
+							value="developer"
+							disabled={socialLoading !== null || devLoading !== null}
+							class="flex w-full items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-left text-xs transition-colors hover:border-amber-500/50 disabled:opacity-50"
 						>
-							{#if signInLoading}
-								<span class="loading loading-xs loading-spinner"></span>
-								Signing in...
-							{:else}
-								Sign In with Credentials
-							{/if}
+							<span class="flex items-center gap-2 font-semibold text-zinc-100">
+								{#if devLoading === 'developer'}
+									<Loader2 class="h-3.5 w-3.5 animate-spin text-amber-400" />
+								{:else}
+									<UserCheck class="h-3.5 w-3.5 text-amber-400" />
+								{/if}
+								Developer
+							</span>
+							<span class="font-mono text-[11px] text-zinc-500">dev@local.isitfun</span>
+						</button>
+
+						<button
+							type="submit"
+							name="persona"
+							value="admin"
+							disabled={socialLoading !== null || devLoading !== null}
+							class="flex w-full items-center justify-between rounded-lg border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-left text-xs transition-colors hover:border-amber-500/50 disabled:opacity-50"
+						>
+							<span class="flex items-center gap-2 font-semibold text-zinc-100">
+								{#if devLoading === 'admin'}
+									<Loader2 class="h-3.5 w-3.5 animate-spin text-emerald-400" />
+								{:else}
+									<Shield class="h-3.5 w-3.5 text-emerald-400" />
+								{/if}
+								Admin
+							</span>
+							<span class="font-mono text-[11px] text-zinc-500">admin@local.isitfun</span>
 						</button>
 					</form>
 				</div>
-			</details>
+			{/if}
 
-			<div class="mt-2 px-4 text-center text-xs text-base-content/60">
-				By proceeding, you agree to our
+			<p class="px-2 text-center text-[11px] leading-relaxed text-zinc-500">
+				By signing in, you agree to our
 				<a
 					href={resolve('/(website)/terms')}
-					class="link link-primary link-hover underline-offset-4">Terms of Service</a
+					class="font-semibold text-zinc-300 hover:text-amber-400">Terms</a
 				>
 				and
 				<a
 					href={resolve('/(website)/privacy')}
-					class="link link-primary link-hover underline-offset-4">Privacy Policy</a
+					class="font-semibold text-zinc-300 hover:text-amber-400">Privacy Policy</a
 				>.
-			</div>
+			</p>
 		</div>
+	</div>
 
-		<!-- Card Footer -->
-		<div class="border-t border-base-200 bg-base-200/50 py-3 text-center">
-			<p class="text-xs text-base-content/50">Protected by Better Auth</p>
-		</div>
+	<div class="mt-6">
+		<a
+			href={resolve('/(website)')}
+			class="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-200"
+		>
+			<ArrowLeft class="h-3.5 w-3.5" /> Back to IsItFun
+		</a>
 	</div>
 </div>

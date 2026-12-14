@@ -35,6 +35,36 @@ export const telemetrySessions = sqliteTable(
 	]
 );
 
+export const playtestPins = sqliteTable(
+	'playtest_pins',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		projectId: text('project_id')
+			.notNull()
+			.references(() => projects.id, { onDelete: 'cascade' }),
+		sessionId: text('session_id').notNull(),
+		gameBuildId: text('game_build_id').references(() => gameBuilds.id, { onDelete: 'set null' }),
+		category: text('category').$type<'bug' | 'confusing' | 'fun' | 'idea'>().notNull(),
+		elapsedSec: integer('elapsed_sec').notNull().default(0),
+		fps: integer('fps'),
+		note: text('note'),
+		recentLogsJson: text('recent_logs_json'),
+		screenshotR2Key: text('screenshot_r2_key'),
+		browserInfo: text('browser_info'),
+		gpuRenderer: text('gpu_renderer'),
+		createdAt: integer('created_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(table) => [
+		index('playtest_pins_projectId_idx').on(table.projectId),
+		index('playtest_pins_buildId_idx').on(table.gameBuildId),
+		index('playtest_pins_projectId_createdAt_idx').on(table.projectId, table.createdAt)
+	]
+);
+
 export const telemetrySessionsRelations = relations(telemetrySessions, ({ one }) => ({
 	project: one(projects, {
 		fields: [telemetrySessions.projectId],
@@ -42,6 +72,17 @@ export const telemetrySessionsRelations = relations(telemetrySessions, ({ one })
 	}),
 	gameBuild: one(gameBuilds, {
 		fields: [telemetrySessions.gameBuildId],
+		references: [gameBuilds.id]
+	})
+}));
+
+export const playtestPinsRelations = relations(playtestPins, ({ one }) => ({
+	project: one(projects, {
+		fields: [playtestPins.projectId],
+		references: [projects.id]
+	}),
+	gameBuild: one(gameBuilds, {
+		fields: [playtestPins.gameBuildId],
 		references: [gameBuilds.id]
 	})
 }));
