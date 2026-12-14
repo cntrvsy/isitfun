@@ -66,7 +66,7 @@ app.use(
 		dsn: env.SENTRY_DSN ?? DEFAULT_SENTRY_DSN,
 		enabled: env.ENVIRONMENT !== 'test',
 		environment: env.ENVIRONMENT || 'production',
-		tracesSampleRate: 1.0,
+		tracesSampleRate: env.ENVIRONMENT === 'development' ? 1.0 : 0.1,
 		initialScope: {
 			tags: {
 				service: 'api'
@@ -90,7 +90,7 @@ app.use('*', async (c, next) => {
 	const corsMiddleware = cors({
 		origin: allowed.includes(originHeader) ? originHeader : allowed[0] || '*',
 		credentials: true,
-		allowHeaders: ['Content-Type', 'Authorization', 'creem-signature', 'range'],
+		allowHeaders: ['Content-Type', 'Authorization', 'range'],
 		allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 		exposeHeaders: ['Content-Range', 'Content-Length', 'Accept-Ranges', 'Set-Cookie']
 	});

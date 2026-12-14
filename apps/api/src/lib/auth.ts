@@ -13,9 +13,18 @@ export function getAuth(env: Bindings, requestURL?: string) {
 	}
 
 	const db = createD1Client(env.DB);
-	const baseURL =
-		env.BETTER_AUTH_URL ||
-		(requestURL ? new URL(requestURL).origin : 'https://isitfun.frstudios.co.ke');
+	let requestOrigin = '';
+	if (requestURL) {
+		try {
+			const parsed = new URL(requestURL);
+			if (parsed.hostname !== 'api.internal') {
+				requestOrigin = parsed.origin;
+			}
+		} catch {
+			requestOrigin = '';
+		}
+	}
+	const baseURL = env.BETTER_AUTH_URL || requestOrigin || 'https://isitfun.frstudios.co.ke';
 
 	const trustedOrigins = [
 		'https://isitfun.frstudios.co.ke',

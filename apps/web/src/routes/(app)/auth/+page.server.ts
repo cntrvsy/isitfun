@@ -100,7 +100,11 @@ export const actions: Actions = {
 
 	signOut: async (event) => {
 		const baseUrl = getApiBaseUrl(event.platform);
-		await fetch(`${baseUrl}/v1/auth/sign-out`, {
+		const apiFetch =
+			!import.meta.env.DEV && event.platform?.env?.API?.fetch
+				? event.platform.env.API.fetch.bind(event.platform.env.API)
+				: fetch;
+		await apiFetch(`${baseUrl}/v1/auth/sign-out`, {
 			method: 'POST',
 			headers: { cookie: event.request.headers.get('cookie') || '' }
 		}).catch(() => {});

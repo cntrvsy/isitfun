@@ -29,6 +29,10 @@ export const telemetryRouter = new Hono<AppEnv>()
 			return c.json({ error: 'Session token required for telemetry ingestion' }, 401);
 		}
 
+		if (projectId === 'demo') {
+			return c.json({ status: 'demo_ignored' }, 200);
+		}
+
 		if (!c.env.TELEMETRY_BUFFER) {
 			return c.json({ error: 'TELEMETRY_BUFFER binding not configured' }, 500);
 		}

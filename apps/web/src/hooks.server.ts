@@ -108,10 +108,7 @@ export const handleGateway: Handle = async ({ event, resolve }) => {
 		}
 
 		if (apiBinding) {
-			const targetUrl = new URL(event.request.url);
-			targetUrl.pathname = targetPath;
-			const proxyRequest = new Request(targetUrl.toString(), event.request);
-			return apiBinding.fetch(proxyRequest);
+			return apiBinding.fetch(event.request);
 		}
 	}
 
@@ -260,7 +257,7 @@ export const handle: Handle = sequence(
 	initCloudflareSentryHandle({
 		dsn: SENTRY_DSN,
 		environment: import.meta.env.DEV ? 'development' : 'production',
-		tracesSampleRate: 1.0,
+		tracesSampleRate: import.meta.env.DEV ? 1.0 : 0.1,
 		initialScope: {
 			tags: {
 				service: 'web-ssr'
@@ -268,10 +265,10 @@ export const handle: Handle = sequence(
 		}
 	}),
 	sentryHandle(),
+	handleSecurity,
 	handleGateway,
 	handleSession,
-	handleDrifter,
-	handleSecurity
+	handleDrifter
 );
 
 export const handleError = handleErrorWithSentry();

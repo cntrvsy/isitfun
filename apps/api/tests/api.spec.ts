@@ -134,6 +134,26 @@ describe('IsItFun Hono API Service', () => {
 		expect(env.TELEMETRY_BUFFER.idFromName).toHaveBeenCalledWith('sess_123');
 	});
 
+	it('POST /v1/telemetry short-circuits projectId="demo" before invoking Durable Objects', async () => {
+		const { env } = createMockEnv();
+		const demoToken = await signSession('demo', env.BETTER_AUTH_SECRET);
+		const demoReq = new Request('http://localhost/v1/telemetry', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				projectId: 'demo',
+				sessionId: 'sess_demo_1',
+				sessionToken: demoToken,
+				logs: [{ event: 'heartbeat', data: {}, timestamp: Date.now() }],
+				deviceHash: 'hash_demo'
+			})
+		});
+		const res = await app.request(demoReq, {}, env as any);
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ status: 'demo_ignored' });
+		expect(env.TELEMETRY_BUFFER.idFromName).not.toHaveBeenCalled();
+	});
+
 	it('POST /v1/telemetry/pin validates metadata, enforces sessionToken, echoes demo, and stores screenshot + pin', async () => {
 		const { env, r2Put } = createMockEnv([{ id: 'proj_1' }]);
 
